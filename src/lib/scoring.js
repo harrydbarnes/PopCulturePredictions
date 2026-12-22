@@ -84,7 +84,7 @@ export function getPotentialPoints(prediction) {
 export function calculateMemberScore(member, predictions) {
   const mine = predictions.filter((p) => p.uid === member.uid);
   const hitPoints = mine.reduce((sum, p) => sum + getPredictionPoints(p), 0);
-  const earlyBonus = member.lockedInEarly ? BONUS_POINTS.EARLY_LOCK_IN : 0;
+  const earlyBonus = mine.length > 0 && member.lockedInEarly ? BONUS_POINTS.EARLY_LOCK_IN : 0;
   const hits = mine.filter((p) => p.status === 'hit').length;
   const missed = mine.filter((p) => p.status === 'missed').length;
   const pending = mine.filter((p) => p.status === 'pending').length;

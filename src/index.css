@@ -149,3 +149,13 @@ dialog.modern-dialog::backdrop {
   border-color: var(--accent-acid);
   background-color: rgba(200, 255, 0, 0.1);
 }
+
+/* Clean horizontal chip scrolling without heavy native scrollbars */
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}

@@ -206,7 +206,10 @@ export default function PredictionBuilder({
         {myPredictions.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-white/15 p-10 text-center text-slate-400">
             <p className="text-lg font-semibold text-white mb-1">Your 2027 receipt is empty</p>
-            <p className="text-sm">Add your first prediction on the left to start earning points.</p>
+            <p className="text-sm">
+              <span className="lg:hidden">Add your first prediction above to start earning points.</span>
+              <span className="hidden lg:inline">Add your first prediction on the left to start earning points.</span>
+            </p>
           </div>
         ) : (
           <ul className="space-y-3">

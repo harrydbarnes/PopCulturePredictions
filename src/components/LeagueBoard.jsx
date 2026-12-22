@@ -11,6 +11,7 @@ import {
   Users,
   PlusCircle,
   LogIn,
+  Link2,
 } from 'lucide-react';
 import {
   CATEGORIES,
@@ -28,8 +29,10 @@ export default function LeagueBoard({
   onOpenMemberReceipt,
   onOpenCreateLeague,
   onOpenJoinLeague,
+  onNotify,
 }) {
-  const [copied, setCopied] = useState(false);
+  const [copiedCode, setCopiedCode] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [memberFilter, setMemberFilter] = useState('all');
 
@@ -56,8 +59,22 @@ export default function LeagueBoard({
     if (!league?.code) return;
     try {
       await navigator.clipboard.writeText(league.code);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1800);
+      setCopiedCode(true);
+      onNotify?.(`Copied league code ${league.code}`);
+      setTimeout(() => setCopiedCode(false), 1800);
+    } catch {
+      // Fallback ignored
+    }
+  };
+
+  const handleCopyInviteLink = async () => {
+    if (!league?.code) return;
+    const url = `${window.location.origin}${window.location.pathname}?join=${encodeURIComponent(league.code)}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiedLink(true);
+      onNotify?.('Copied invite link! Send it to your group chat.');
+      setTimeout(() => setCopiedLink(false), 2000);
     } catch {
       // Fallback ignored
     }
@@ -90,21 +107,35 @@ export default function LeagueBoard({
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <button
-            type="button"
-            onClick={handleCopyCode}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-black/40 border border-white/15 hover:border-[#c8ff00] text-sm font-mono-receipt font-bold text-white transition-colors"
-            title="Copy invite code"
-          >
-            <span className="text-slate-400 font-normal">CODE:</span>
-            <span className="text-[#c8ff00]">{league?.code}</span>
-            {copied ? <Check size={15} className="text-emerald-400" /> : <Copy size={15} className="text-slate-400" />}
-          </button>
+          {league?.code && (
+            <>
+              <button
+                type="button"
+                onClick={handleCopyCode}
+                className="inline-flex items-center gap-2 min-h-[42px] px-4 py-2 rounded-xl bg-black/40 border border-white/15 hover:border-[#c8ff00] text-sm font-mono-receipt font-bold text-white transition-colors"
+                title="Copy invite code"
+              >
+                <span className="text-slate-400 font-normal">CODE:</span>
+                <span className="text-[#c8ff00]">{league.code}</span>
+                {copiedCode ? <Check size={15} className="text-emerald-400" /> : <Copy size={15} className="text-slate-400" />}
+              </button>
+
+              <button
+                type="button"
+                onClick={handleCopyInviteLink}
+                className="inline-flex items-center gap-1.5 min-h-[42px] px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-sm font-semibold text-white transition-colors"
+                title="Copy 1-tap invite link"
+              >
+                {copiedLink ? <Check size={15} className="text-emerald-400" /> : <Link2 size={15} className="text-[#c8ff00]" />}
+                {copiedLink ? 'Copied!' : 'Invite Link'}
+              </button>
+            </>
+          )}
 
           <button
             type="button"
             onClick={onOpenJoinLeague}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-sm font-semibold text-white transition-colors"
+            className="inline-flex items-center gap-1.5 min-h-[42px] px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-sm font-semibold text-white transition-colors"
           >
             <LogIn size={15} />
             Join
@@ -113,7 +144,7 @@ export default function LeagueBoard({
           <button
             type="button"
             onClick={onOpenCreateLeague}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#c8ff00] hover:bg-[#d8ff4d] text-black text-sm font-bold transition-colors"
+            className="inline-flex items-center gap-1.5 min-h-[42px] px-3.5 py-2 rounded-xl bg-[#c8ff00] hover:bg-[#d8ff4d] text-black text-sm font-bold transition-colors"
           >
             <PlusCircle size={15} />
             New League
@@ -124,14 +155,14 @@ export default function LeagueBoard({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Leaderboard */}
         <section className="lg:col-span-5 squircle bg-[#12121d] border border-white/10 p-6">
-          <div className="flex items-center justify-between mb-4">
+          <div className="mb-4">
             <div className="flex items-center gap-2">
               <Trophy size={18} className="text-[#c8ff00]" />
               <h3 className="font-display text-xl font-extrabold text-white">Leaderboard</h3>
             </div>
-            <span className="text-xs font-mono-receipt text-slate-400">
-              Early Lock +1 | Lone Wolf +2
-            </span>
+            <p className="text-xs font-mono-receipt text-slate-400 mt-1">
+              Early Lock +1 · Lone Wolf +2
+            </p>
           </div>
 
           <ol className="space-y-2.5">
@@ -213,11 +244,11 @@ export default function LeagueBoard({
           </div>
 
           {/* Emoji Category Filter Bar */}
-          <div className="flex gap-1.5 overflow-x-auto pb-3 mb-4">
+          <div className="no-scrollbar flex gap-2 overflow-x-auto snap-x pb-2 mb-4">
             <button
               type="button"
               onClick={() => setCategoryFilter('all')}
-              className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-bold border transition-colors ${
+              className={`snap-start shrink-0 min-h-[38px] px-3.5 py-1.5 rounded-full text-xs font-bold border transition-colors ${
                 categoryFilter === 'all'
                   ? 'bg-white text-black border-white'
                   : 'bg-white/5 text-slate-300 border-white/10 hover:bg-white/10'
@@ -230,7 +261,7 @@ export default function LeagueBoard({
                 key={cat.id}
                 type="button"
                 onClick={() => setCategoryFilter(cat.id)}
-                className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-bold border transition-colors ${
+                className={`snap-start shrink-0 min-h-[38px] px-3.5 py-1.5 rounded-full text-xs font-bold border transition-colors ${
                   categoryFilter === cat.id
                     ? 'bg-[#c8ff00] text-black border-[#c8ff00]'
                     : 'bg-white/5 text-slate-300 border-white/10 hover:bg-white/10'

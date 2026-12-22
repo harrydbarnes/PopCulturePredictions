@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Sparkles, Trophy, Receipt, ListChecks, User, Cloud, CloudOff } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Sparkles, Trophy, Receipt, ListChecks, User, PlusCircle, LogIn } from 'lucide-react';
 import PredictionBuilder from './components/PredictionBuilder';
 import LeagueBoard from './components/LeagueBoard';
 import ReceiptShareCard from './components/ReceiptShareCard';
@@ -34,16 +34,27 @@ export default function App() {
   const [fbMembers, setFbMembers] = useState([]);
   const [fbPredictions, setFbPredictions] = useState([]);
 
-  // Dialogs
+  // Dialogs & Toast
   const [createLeagueOpen, setCreateLeagueOpen] = useState(false);
-  const [joinLeagueOpen, setJoinLeagueOpen] = useState(false);
+  const [joinLeagueOpen, setJoinLeagueOpen] = useState(() =>
+    Boolean(new URLSearchParams(window.location.search).get('join'))
+  );
   const [profileOpen, setProfileOpen] = useState(false);
-  const [firebaseInfoOpen, setFirebaseInfoOpen] = useState(false);
   const [receiptMember, setReceiptMember] = useState(null);
+  const [toast, setToast] = useState(null);
+
+  const showToast = useCallback((message, tone = 'info') => {
+    setToast({ message, tone });
+    setTimeout(() => {
+      setToast((prev) => (prev?.message === message ? null : prev));
+    }, 3200);
+  }, []);
 
   // Form states for dialogs
   const [newLeagueName, setNewLeagueName] = useState('');
-  const [joinCode, setJoinCode] = useState('');
+  const [joinCode, setJoinCode] = useState(
+    () => new URLSearchParams(window.location.search).get('join')?.toUpperCase() || ''
+  );
   const [dialogError, setDialogError] = useState('');
   const [profileName, setProfileName] = useState('');
   const [profileEmoji, setProfileEmoji] = useState('⚡');
@@ -83,8 +94,24 @@ export default function App() {
     return subscribeLeagueDetails(fbActiveLeagueId, setFbMembers, setFbPredictions);
   }, [fbActiveLeagueId]);
 
+  // Clean ?join=CODE from URL after initial read
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.has('join')) {
+      params.delete('join');
+      const nextUrl = `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ''}`;
+      window.history.replaceState({}, '', nextUrl);
+    }
+  }, []);
+
   // Unified data selectors
-  const currentUser = isFirebaseConfigured ? fbUser || { uid: 'loading', displayName: 'Player', avatarEmoji: '⚡' } : localState.currentUser;
+  const currentUser = useMemo(
+    () =>
+      isFirebaseConfigured
+        ? fbUser || { uid: 'loading', displayName: 'Player', avatarEmoji: '⚡' }
+        : localState.currentUser,
+    [fbUser, localState.currentUser]
+  );
   const leagues = isFirebaseConfigured ? fbLeagues : localState.leagues;
   const activeLeagueId = isFirebaseConfigured ? fbActiveLeagueId : localState.activeLeagueId;
 
@@ -117,45 +144,62 @@ export default function App() {
 
   const switchTab = (nextTab) => {
     if (nextTab === activeTab) return;
+    window.scrollTo({ top: 0, behavior: 'instant' });
     startViewTransitionSafe(() => setActiveTab(nextTab), '#view-heading');
   };
 
   // --- Actions ---
 
   const handleAddPrediction = async ({ text, category, emoji, tier }) => {
-    if (!activeLeague) return;
-    if (isFirebaseConfigured) {
-      await addFirestorePrediction(activeLeague.id, {
+    try {
+      if (isFirebaseConfigured) {
+        let targetLeagueId = activeLeague?.id;
+        if (!targetLeagueId) {
+          const created = await createFirestoreLeague({
+            name: `${currentUser.displayName}'s 2027 League`,
+            user: currentUser,
+          });
+          targetLeagueId = created.id;
+          setFbActiveLeagueId(created.id);
+          showToast(`Created your 2027 league (${created.code})!`);
+        }
+        await addFirestorePrediction(targetLeagueId, {
+          uid: currentUser.uid,
+          authorName: currentUser.displayName,
+          text,
+          category,
+          emoji,
+          tier,
+        });
+        showToast('Added to your 2027 receipt!');
+        return;
+      }
+
+      if (!activeLeague) return;
+      const newPred = {
+        id: `p-${Date.now()}`,
         uid: currentUser.uid,
         authorName: currentUser.displayName,
         text,
         category,
         emoji,
         tier,
-      });
-      return;
+        status: 'pending',
+        loneWolf: false,
+        createdAt: Date.now(),
+      };
+
+      setLocalState((prev) => ({
+        ...prev,
+        predictionsByLeague: {
+          ...prev.predictionsByLeague,
+          [activeLeague.id]: [newPred, ...(prev.predictionsByLeague[activeLeague.id] || [])],
+        },
+      }));
+      showToast('Added to your 2027 receipt!');
+    } catch (err) {
+      showToast(err?.message || 'Could not save prediction. Please try again.', 'error');
     }
-
-    const newPred = {
-      id: `p-${Date.now()}`,
-      uid: currentUser.uid,
-      authorName: currentUser.displayName,
-      text,
-      category,
-      emoji,
-      tier,
-      status: 'pending',
-      loneWolf: false,
-      createdAt: Date.now(),
-    };
-
-    setLocalState((prev) => ({
-      ...prev,
-      predictionsByLeague: {
-        ...prev.predictionsByLeague,
-        [activeLeague.id]: [newPred, ...(prev.predictionsByLeague[activeLeague.id] || [])],
-      },
-    }));
   };
 
   const handleUpdatePrediction = async (predictionId, patch) => {
@@ -338,12 +382,12 @@ export default function App() {
           </div>
 
           {/* Center Tabs */}
-          <nav aria-label="Primary" className="flex items-center gap-1 p-1 rounded-full bg-white/5 border border-white/10">
+          <nav aria-label="Primary" className="order-3 sm:order-2 w-full sm:w-auto flex items-center justify-center gap-1 p-1 rounded-full bg-white/5 border border-white/10">
             <button
               type="button"
               onClick={() => switchTab('picks')}
               aria-current={activeTab === 'picks' ? 'page' : undefined}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-bold transition-colors ${
+              className={`flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 min-h-[40px] px-4 py-1.5 rounded-full text-xs sm:text-sm font-bold transition-colors ${
                 activeTab === 'picks'
                   ? 'bg-[#c8ff00] text-black'
                   : 'text-slate-300 hover:text-white'
@@ -356,7 +400,7 @@ export default function App() {
               type="button"
               onClick={() => switchTab('league')}
               aria-current={activeTab === 'league' ? 'page' : undefined}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-bold transition-colors ${
+              className={`flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 min-h-[40px] px-4 py-1.5 rounded-full text-xs sm:text-sm font-bold transition-colors ${
                 activeTab === 'league'
                   ? 'bg-[#c8ff00] text-black'
                   : 'text-slate-300 hover:text-white'
@@ -369,7 +413,7 @@ export default function App() {
               type="button"
               onClick={() => switchTab('receipt')}
               aria-current={activeTab === 'receipt' ? 'page' : undefined}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-bold transition-colors ${
+              className={`flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 min-h-[40px] px-4 py-1.5 rounded-full text-xs sm:text-sm font-bold transition-colors ${
                 activeTab === 'receipt'
                   ? 'bg-[#c8ff00] text-black'
                   : 'text-slate-300 hover:text-white'
@@ -381,24 +425,11 @@ export default function App() {
           </nav>
 
           {/* Right Controls */}
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setFirebaseInfoOpen(true)}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-mono-receipt border transition-colors ${
-                isFirebaseConfigured
-                  ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
-                  : 'bg-amber-500/10 border-amber-500/30 text-amber-300 hover:bg-amber-500/20'
-              }`}
-            >
-              {isFirebaseConfigured ? <Cloud size={13} /> : <CloudOff size={13} />}
-              {isFirebaseConfigured ? 'Firebase Live' : 'Demo Mode'}
-            </button>
-
+          <div className="order-2 sm:order-3 flex items-center gap-2">
             <button
               type="button"
               onClick={openProfileDialog}
-              className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-bold text-white transition-colors"
+              className="inline-flex items-center gap-2 min-h-[40px] px-3.5 py-1.5 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-bold text-white transition-colors"
             >
               <span>{currentUser.avatarEmoji}</span>
               <span className="max-w-[90px] truncate">{currentUser.displayName}</span>
@@ -409,7 +440,42 @@ export default function App() {
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-8">
+      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">
+        {isFirebaseConfigured && !activeLeague && (
+          <div className="mb-6 squircle bg-gradient-to-r from-[#161627] via-[#1f1633] to-[#121a2a] border border-[#c8ff00]/30 p-5 flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <p className="text-xs font-mono-receipt uppercase tracking-widest text-[#c8ff00]">
+                Welcome to PopCulture 2027
+              </p>
+              <p className="text-sm sm:text-base font-bold text-white mt-0.5">
+                Start a league with friends, join with an invite code, or just drop your first pick below.
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setDialogError('');
+                  setJoinLeagueOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 min-h-[42px] px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-sm font-bold text-white"
+              >
+                <LogIn size={15} /> Join Code
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setDialogError('');
+                  setCreateLeagueOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 min-h-[42px] px-4 py-2 rounded-xl bg-[#c8ff00] hover:bg-[#d8ff4d] text-black text-sm font-bold"
+              >
+                <PlusCircle size={15} /> Create League
+              </button>
+            </div>
+          </div>
+        )}
+
         <div id="view-heading" tabIndex={-1} className="outline-none">
           {activeTab === 'picks' && (
             <PredictionBuilder
@@ -437,6 +503,7 @@ export default function App() {
                 setDialogError('');
                 setJoinLeagueOpen(true);
               }}
+              onNotify={(msg) => showToast(msg)}
             />
           )}
 
@@ -595,38 +662,20 @@ export default function App() {
         />
       </ModernDialog>
 
-      {/* Firebase Setup Info Dialog */}
-      <ModernDialog
-        open={firebaseInfoOpen}
-        onClose={() => setFirebaseInfoOpen(false)}
-        title={isFirebaseConfigured ? 'Firebase Connected' : 'Connect Firebase Firestore'}
-        subtitle={
-          isFirebaseConfigured
-            ? 'Your leagues and predictions are syncing live with Cloud Firestore.'
-            : 'Currently running in Local Demo Mode so you can test immediately.'
-        }
-      >
-        <div className="space-y-3 text-sm text-slate-300">
-          {isFirebaseConfigured ? (
-            <p>
-              Anonymous Auth and Firestore real-time listeners are active. Deploy{' '}
-              <code className="text-[#c8ff00]">firestore.rules</code> to lock down your database.
-            </p>
-          ) : (
-            <>
-              <p>
-                To enable real-time multi-user leagues across devices, copy{' '}
-                <code className="text-[#c8ff00]">.env.example</code> to{' '}
-                <code className="text-[#c8ff00]">.env.local</code> and add your Firebase Web App
-                credentials, then enable Anonymous Auth and Firestore in the Firebase Console.
-              </p>
-              <p className="text-xs text-slate-400">
-                Security rules are already generated in <code>firestore.rules</code>.
-              </p>
-            </>
-          )}
+      {/* Toast Notification */}
+      {toast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className={`fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-full text-xs sm:text-sm font-bold shadow-2xl border backdrop-blur-md ${
+            toast.tone === 'error'
+              ? 'bg-rose-950/95 border-rose-500/50 text-rose-100'
+              : 'bg-[#12121d]/95 border-[#c8ff00]/50 text-white'
+          }`}
+        >
+          {toast.message}
         </div>
-      </ModernDialog>
+      )}
     </div>
   );
 }

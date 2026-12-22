@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { Download, Loader2, Sparkles } from 'lucide-react';
+import { Download, Loader2, Share2, Sparkles } from 'lucide-react';
 import {
   CONFIDENCE_TIERS,
   RECEIPT_THEMES,
@@ -55,6 +55,7 @@ const BARCODE_WEIGHTS = [2, 1, 3, 1, 2, 4, 1, 2, 1, 3, 2, 1, 4, 1, 2, 2, 1, 3, 1
 export default function ReceiptShareCard({ member, predictions, league }) {
   const [themeId, setThemeId] = useState(member?.receiptTheme || 'wrapped');
   const [downloading, setDownloading] = useState(false);
+  const [sharing, setSharing] = useState(false);
   const receiptRef = useRef(null);
 
   if (!member) return null;
@@ -62,17 +63,22 @@ export default function ReceiptShareCard({ member, predictions, league }) {
   const memberPreds = predictions.filter((p) => p.uid === member.uid);
   const score = calculateMemberScore(member, predictions);
   const style = THEME_STYLES[themeId] || THEME_STYLES.wrapped;
+  const canNativeShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+
+  const renderCanvas = async () => {
+    const html2canvas = (await import('html2canvas')).default;
+    return html2canvas(receiptRef.current, {
+      scale: 2,
+      backgroundColor: null,
+      useCORS: true,
+    });
+  };
 
   const handleDownload = async () => {
     if (downloading || !receiptRef.current) return;
     setDownloading(true);
     try {
-      const html2canvas = (await import('html2canvas')).default;
-      const canvas = await html2canvas(receiptRef.current, {
-        scale: 2,
-        backgroundColor: null,
-        useCORS: true,
-      });
+      const canvas = await renderCanvas();
       const link = document.createElement('a');
       link.href = canvas.toDataURL('image/png');
       link.download = `${member.displayName.replace(/[^a-z0-9]/gi, '_')}-2027-receipt.png`;
@@ -82,17 +88,46 @@ export default function ReceiptShareCard({ member, predictions, league }) {
     }
   };
 
+  const handleNativeShare = async () => {
+    if (sharing || !receiptRef.current || !canNativeShare) return;
+    setSharing(true);
+    try {
+      const canvas = await renderCanvas();
+      const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+      const filename = `${member.displayName.replace(/[^a-z0-9]/gi, '_')}-2027-receipt.png`;
+      const file = blob ? new File([blob], filename, { type: 'image/png' }) : null;
+
+      if (file && navigator.canShare?.({ files: [file] })) {
+        await navigator.share({
+          title: `${member.displayName}'s 2027 Pop Culture Receipt`,
+          text: `My 2027 Pop Culture Predictions (${score.total} pts)`,
+          files: [file],
+        });
+      } else {
+        await navigator.share({
+          title: `${member.displayName}'s 2027 Pop Culture Receipt`,
+          text: `Check out my 2027 Pop Culture Predictions!`,
+          url: window.location.href,
+        });
+      }
+    } catch {
+      // User cancelled share sheet
+    } finally {
+      setSharing(false);
+    }
+  };
+
   return (
-    <div className="flex flex-col items-center gap-6">
+    <div className="flex flex-col items-center gap-5">
       {/* Theme Switcher + Export */}
-      <div className="w-full max-w-md flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap gap-1.5">
+      <div className="w-full max-w-[390px] flex flex-col gap-3">
+        <div className="no-scrollbar flex items-center justify-center gap-1.5 overflow-x-auto pb-1">
           {RECEIPT_THEMES.map((t) => (
             <button
               key={t.id}
               type="button"
               onClick={() => setThemeId(t.id)}
-              className={`px-3 py-1.5 rounded-full text-xs font-bold border transition-colors ${
+              className={`shrink-0 min-h-[38px] px-3.5 py-1.5 rounded-full text-xs font-bold border transition-colors ${
                 themeId === t.id
                   ? 'bg-white text-black border-white'
                   : 'bg-white/5 text-slate-300 border-white/10 hover:bg-white/10'
@@ -103,15 +138,29 @@ export default function ReceiptShareCard({ member, predictions, league }) {
           ))}
         </div>
 
-        <button
-          type="button"
-          onClick={handleDownload}
-          disabled={downloading}
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#c8ff00] hover:bg-[#d8ff4d] disabled:opacity-50 text-black font-bold text-xs uppercase tracking-wider transition-colors"
-        >
-          {downloading ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
-          {downloading ? 'Printing...' : 'Save PNG'}
-        </button>
+        <div className="flex items-center justify-center gap-2.5">
+          {canNativeShare && (
+            <button
+              type="button"
+              onClick={handleNativeShare}
+              disabled={sharing}
+              className="flex-1 inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-full bg-[#ff3b6b] hover:bg-[#ff527d] disabled:opacity-50 text-white font-bold text-xs uppercase tracking-wider transition-colors"
+            >
+              {sharing ? <Loader2 size={15} className="animate-spin" /> : <Share2 size={15} />}
+              {sharing ? 'Preparing...' : 'Share Receipt'}
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={handleDownload}
+            disabled={downloading}
+            className="flex-1 inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-full bg-[#c8ff00] hover:bg-[#d8ff4d] disabled:opacity-50 text-black font-bold text-xs uppercase tracking-wider transition-colors"
+          >
+            {downloading ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />}
+            {downloading ? 'Printing...' : 'Save PNG'}
+          </button>
+        </div>
       </div>
 
       {/* Printable Wrapped-Style Receipt */}
