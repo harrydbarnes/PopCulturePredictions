@@ -1,0 +1,347 @@
+import React, { useMemo, useState } from 'react';
+import {
+  Trophy,
+  Copy,
+  Check,
+  CheckCircle2,
+  XCircle,
+  Clock,
+  Flame,
+  Receipt,
+  Users,
+  PlusCircle,
+  LogIn,
+} from 'lucide-react';
+import {
+  CATEGORIES,
+  CONFIDENCE_TIERS,
+  calculateMemberScore,
+  getPredictionPoints,
+} from '../lib/scoring';
+
+export default function LeagueBoard({
+  league,
+  members,
+  predictions,
+  currentUser,
+  onUpdatePrediction,
+  onOpenMemberReceipt,
+  onOpenCreateLeague,
+  onOpenJoinLeague,
+}) {
+  const [copied, setCopied] = useState(false);
+  const [categoryFilter, setCategoryFilter] = useState('all');
+  const [memberFilter, setMemberFilter] = useState('all');
+
+  const isHost = league?.createdBy === currentUser?.uid;
+
+  const rankedMembers = useMemo(() => {
+    return members
+      .map((member) => ({
+        ...member,
+        score: calculateMemberScore(member, predictions),
+      }))
+      .sort((a, b) => b.score.total - a.score.total || b.score.hits - a.score.hits);
+  }, [members, predictions]);
+
+  const filteredPredictions = useMemo(() => {
+    return predictions.filter((p) => {
+      if (categoryFilter !== 'all' && p.category !== categoryFilter) return false;
+      if (memberFilter !== 'all' && p.uid !== memberFilter) return false;
+      return true;
+    });
+  }, [predictions, categoryFilter, memberFilter]);
+
+  const handleCopyCode = async () => {
+    if (!league?.code) return;
+    try {
+      await navigator.clipboard.writeText(league.code);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch {
+      // Fallback ignored
+    }
+  };
+
+  const cycleStatus = (pred, nextStatus) => {
+    onUpdatePrediction(pred.id, {
+      status: nextStatus,
+      loneWolf: nextStatus === 'hit' ? pred.loneWolf : false,
+    });
+  };
+
+  const toggleLoneWolf = (pred) => {
+    if (pred.status !== 'hit') return;
+    onUpdatePrediction(pred.id, { loneWolf: !pred.loneWolf });
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* League Header Banner */}
+      <section className="squircle bg-gradient-to-r from-[#161627] via-[#1b142c] to-[#121a2a] border border-white/10 p-6 flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <div className="flex items-center gap-2 text-xs font-mono-receipt uppercase tracking-widest text-[#c8ff00]">
+            <Users size={14} />
+            Active 2027 League ({members.length} Players)
+          </div>
+          <h2 className="font-display text-2xl sm:text-3xl font-extrabold text-white mt-1">
+            {league?.name || '2027 League'}
+          </h2>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={handleCopyCode}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-black/40 border border-white/15 hover:border-[#c8ff00] text-sm font-mono-receipt font-bold text-white transition-colors"
+            title="Copy invite code"
+          >
+            <span className="text-slate-400 font-normal">CODE:</span>
+            <span className="text-[#c8ff00]">{league?.code}</span>
+            {copied ? <Check size={15} className="text-emerald-400" /> : <Copy size={15} className="text-slate-400" />}
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenJoinLeague}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-sm font-semibold text-white transition-colors"
+          >
+            <LogIn size={15} />
+            Join
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenCreateLeague}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#c8ff00] hover:bg-[#d8ff4d] text-black text-sm font-bold transition-colors"
+          >
+            <PlusCircle size={15} />
+            New League
+          </button>
+        </div>
+      </section>
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* Leaderboard */}
+        <section className="lg:col-span-5 squircle bg-[#12121d] border border-white/10 p-6">
+          <div className="flex items-center justify-between mb-4">
+            <div className="flex items-center gap-2">
+              <Trophy size={18} className="text-[#c8ff00]" />
+              <h3 className="font-display text-xl font-extrabold text-white">Leaderboard</h3>
+            </div>
+            <span className="text-xs font-mono-receipt text-slate-400">
+              Early Lock +1 | Lone Wolf +2
+            </span>
+          </div>
+
+          <ol className="space-y-2.5">
+            {rankedMembers.map((member, index) => {
+              const isMe = member.uid === currentUser.uid;
+              return (
+                <li
+                  key={member.uid}
+                  className={`flex items-center justify-between gap-3 p-3.5 rounded-2xl border transition-colors ${
+                    isMe
+                      ? 'bg-[#c8ff00]/10 border-[#c8ff00]/40'
+                      : 'bg-white/[0.03] border-white/10'
+                  }`}
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="w-7 text-center font-mono-receipt font-extrabold text-sm text-slate-400">
+                      #{index + 1}
+                    </span>
+                    <span className="w-9 h-9 rounded-full bg-white/10 flex items-center justify-center text-lg shrink-0">
+                      {member.avatarEmoji || '⚡'}
+                    </span>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-bold text-white truncate">{member.displayName}</span>
+                        {isMe && (
+                          <span className="text-[10px] font-mono-receipt uppercase px-1.5 py-0.5 rounded bg-[#c8ff00] text-black font-bold">
+                            You
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-slate-400">
+                        {member.score.hits} hits · {member.score.pending} pending · {member.score.count} picks
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    <div className="text-right">
+                      <div className="font-mono-receipt text-lg font-extrabold text-[#c8ff00] leading-none">
+                        {member.score.total}
+                      </div>
+                      <div className="text-[10px] uppercase text-slate-500">pts</div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onOpenMemberReceipt(member)}
+                      aria-label={`View ${member.displayName}'s receipt card`}
+                      title="View Receipt Card"
+                      className="p-2 rounded-xl bg-white/5 hover:bg-white/15 text-slate-300 hover:text-white transition-colors"
+                    >
+                      <Receipt size={16} />
+                    </button>
+                  </div>
+                </li>
+              );
+            })}
+          </ol>
+        </section>
+
+        {/* League Predictions Feed */}
+        <section className="lg:col-span-7 squircle bg-[#12121d] border border-white/10 p-6">
+          <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+            <h3 className="font-display text-xl font-extrabold text-white">
+              Everyone&apos;s 2027 Calls
+            </h3>
+            <select
+              aria-label="Filter by member"
+              value={memberFilter}
+              onChange={(e) => setMemberFilter(e.target.value)}
+              className="text-xs font-semibold px-3 py-1.5 rounded-xl bg-black/40 border border-white/15 text-slate-200 focus:outline-none focus:border-[#c8ff00]"
+            >
+              <option value="all">All Players</option>
+              {members.map((m) => (
+                <option key={m.uid} value={m.uid}>
+                  {m.avatarEmoji} {m.displayName}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* Emoji Category Filter Bar */}
+          <div className="flex gap-1.5 overflow-x-auto pb-3 mb-4">
+            <button
+              type="button"
+              onClick={() => setCategoryFilter('all')}
+              className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-bold border transition-colors ${
+                categoryFilter === 'all'
+                  ? 'bg-white text-black border-white'
+                  : 'bg-white/5 text-slate-300 border-white/10 hover:bg-white/10'
+              }`}
+            >
+              All ({predictions.length})
+            </button>
+            {CATEGORIES.map((cat) => (
+              <button
+                key={cat.id}
+                type="button"
+                onClick={() => setCategoryFilter(cat.id)}
+                className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-bold border transition-colors ${
+                  categoryFilter === cat.id
+                    ? 'bg-[#c8ff00] text-black border-[#c8ff00]'
+                    : 'bg-white/5 text-slate-300 border-white/10 hover:bg-white/10'
+                }`}
+              >
+                {cat.emoji} {cat.label}
+              </button>
+            ))}
+          </div>
+
+          {filteredPredictions.length === 0 ? (
+            <p className="text-sm text-slate-400 text-center py-8">
+              No predictions match this filter yet.
+            </p>
+          ) : (
+            <ul className="space-y-3">
+              {filteredPredictions.map((pred) => {
+                const tierInfo = CONFIDENCE_TIERS[pred.tier] || CONFIDENCE_TIERS.safe;
+                const canScore = isHost || pred.uid === currentUser.uid;
+                const earned = getPredictionPoints(pred);
+
+                return (
+                  <li
+                    key={pred.id}
+                    className="p-4 rounded-2xl bg-white/[0.03] border border-white/10 space-y-3"
+                  >
+                    <div className="flex items-start gap-3">
+                      <span className="w-9 h-9 rounded-xl bg-white/5 flex items-center justify-center text-lg shrink-0">
+                        {pred.emoji}
+                      </span>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400 mb-1">
+                          <span className="font-bold text-white">{pred.authorName}</span>
+                          <span>·</span>
+                          <span className="font-mono-receipt text-[#c8ff00]">
+                            {tierInfo.label} ({tierInfo.badge})
+                          </span>
+                          {earned > 0 && (
+                            <span className="font-mono-receipt font-bold text-emerald-400">
+                              +{earned} earned
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-sm sm:text-base text-slate-100 leading-snug">
+                          {pred.text}
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Scoring Action Bar */}
+                    {canScore && (
+                      <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-white/5">
+                        <span className="text-[11px] uppercase tracking-wider text-slate-500 mr-1">
+                          Outcome:
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => cycleStatus(pred, 'hit')}
+                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold transition-colors ${
+                            pred.status === 'hit'
+                              ? 'bg-emerald-500 text-black'
+                              : 'bg-white/5 text-slate-300 hover:bg-emerald-500/20'
+                          }`}
+                        >
+                          <CheckCircle2 size={13} /> Hit
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => cycleStatus(pred, 'missed')}
+                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold transition-colors ${
+                            pred.status === 'missed'
+                              ? 'bg-rose-500 text-white'
+                              : 'bg-white/5 text-slate-300 hover:bg-rose-500/20'
+                          }`}
+                        >
+                          <XCircle size={13} /> Missed
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => cycleStatus(pred, 'pending')}
+                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold transition-colors ${
+                            pred.status === 'pending'
+                              ? 'bg-slate-200 text-black'
+                              : 'bg-white/5 text-slate-300 hover:bg-white/10'
+                          }`}
+                        >
+                          <Clock size={13} /> Pending
+                        </button>
+
+                        {pred.status === 'hit' && (
+                          <button
+                            type="button"
+                            onClick={() => toggleLoneWolf(pred)}
+                            className={`ml-auto inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold transition-colors ${
+                              pred.loneWolf
+                                ? 'bg-amber-400 text-black'
+                                : 'bg-white/5 text-amber-300 border border-amber-400/30 hover:bg-amber-400/15'
+                            }`}
+                          >
+                            <Flame size={13} /> Lone Wolf +2
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+      </div>
+    </div>
+  );
+}

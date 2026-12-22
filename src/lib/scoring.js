@@ -1,0 +1,116 @@
+export const CATEGORIES = [
+  { id: 'death', emoji: '💀', label: 'Death', color: '#f43f5e' },
+  { id: 'music', emoji: '🎵', label: 'Music', color: '#a855f7' },
+  { id: 'film', emoji: '🎬', label: 'Film & TV', color: '#3b82f6' },
+  { id: 'drama', emoji: '💔', label: 'Drama', color: '#ec4899' },
+  { id: 'awards', emoji: '🏆', label: 'Awards', color: '#eab308' },
+  { id: 'gaming', emoji: '🎮', label: 'Gaming', color: '#10b981' },
+  { id: 'internet', emoji: '📱', label: 'Internet', color: '#06b6d4' },
+  { id: 'wildcard', emoji: '🔮', label: 'Wildcard', color: '#f97316' },
+];
+
+export const CONFIDENCE_TIERS = {
+  safe: {
+    id: 'safe',
+    label: 'Safe',
+    points: 1,
+    badge: '+1 PT',
+    description: 'Likely to happen in 2027',
+  },
+  bold: {
+    id: 'bold',
+    label: 'Bold',
+    points: 3,
+    badge: '+3 PTS',
+    description: 'Spicy take with real upside',
+  },
+  wildcard: {
+    id: 'wildcard',
+    label: 'Wildcard',
+    points: 5,
+    badge: '+5 PTS',
+    description: 'Unhinged chaos call',
+  },
+};
+
+export const BONUS_POINTS = {
+  EARLY_LOCK_IN: 1,
+  LONE_WOLF: 2,
+};
+
+export const RECEIPT_THEMES = [
+  {
+    id: 'thermal',
+    name: 'Classic Thermal',
+    tagline: 'Crisp bodega receipt',
+    accent: '#ff3b6b',
+  },
+  {
+    id: 'wrapped',
+    name: 'Wrapped Acid',
+    tagline: 'Lime & electric ink',
+    accent: '#c8ff00',
+  },
+  {
+    id: 'holo',
+    name: 'Holo Chrome',
+    tagline: 'Iridescent foil slip',
+    accent: '#38bdf8',
+  },
+  {
+    id: 'noir',
+    name: 'Midnight Club',
+    tagline: 'Velvet dark ticket',
+    accent: '#f472b6',
+  },
+];
+
+export function getCategoryById(id) {
+  return CATEGORIES.find((c) => c.id === id) || CATEGORIES[CATEGORIES.length - 1];
+}
+
+export function getPredictionPoints(prediction) {
+  if (prediction.status !== 'hit') return 0;
+  const tier = CONFIDENCE_TIERS[prediction.tier] || CONFIDENCE_TIERS.safe;
+  const loneWolfBonus = prediction.loneWolf ? BONUS_POINTS.LONE_WOLF : 0;
+  return tier.points + loneWolfBonus;
+}
+
+export function getPotentialPoints(prediction) {
+  const tier = CONFIDENCE_TIERS[prediction.tier] || CONFIDENCE_TIERS.safe;
+  return tier.points;
+}
+
+export function calculateMemberScore(member, predictions) {
+  const mine = predictions.filter((p) => p.uid === member.uid);
+  const hitPoints = mine.reduce((sum, p) => sum + getPredictionPoints(p), 0);
+  const earlyBonus = member.lockedInEarly ? BONUS_POINTS.EARLY_LOCK_IN : 0;
+  const hits = mine.filter((p) => p.status === 'hit').length;
+  const missed = mine.filter((p) => p.status === 'missed').length;
+  const pending = mine.filter((p) => p.status === 'pending').length;
+  const potential = mine.reduce((sum, p) => sum + getPotentialPoints(p), 0);
+
+  return {
+    total: hitPoints + earlyBonus,
+    hitPoints,
+    earlyBonus,
+    hits,
+    missed,
+    pending,
+    count: mine.length,
+    potential: potential + earlyBonus,
+  };
+}
+
+export function isBefore2027Lock() {
+  return new Date() < new Date('2027-01-01T00:00:00Z');
+}
+
+export function generateLeagueCode() {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let code = '';
+  for (let i = 0; i < 6; i += 1) {
+    code += chars[Math.floor(Math.random() * chars.length)];
+  }
+  return code;
+}

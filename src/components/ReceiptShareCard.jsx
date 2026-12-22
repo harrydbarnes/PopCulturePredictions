@@ -1,0 +1,243 @@
+import React, { useRef, useState } from 'react';
+import { Download, Loader2, Sparkles } from 'lucide-react';
+import {
+  CONFIDENCE_TIERS,
+  RECEIPT_THEMES,
+  calculateMemberScore,
+  getPredictionPoints,
+} from '../lib/scoring';
+
+const THEME_STYLES = {
+  thermal: {
+    receiptBg: '#f7f5ee',
+    text: '#111118',
+    muted: '#57534e',
+    border: 'rgba(17, 17, 24, 0.22)',
+    heroBg: 'linear-gradient(135deg, #111118 0%, #27272a 100%)',
+    heroText: '#f7f5ee',
+    badgeBg: '#ff3b6b',
+    badgeText: '#ffffff',
+  },
+  wrapped: {
+    receiptBg: '#c8ff00',
+    text: '#09090f',
+    muted: '#2e3a00',
+    border: 'rgba(9, 9, 15, 0.28)',
+    heroBg: 'linear-gradient(135deg, #09090f 0%, #3b0764 55%, #ff3b6b 100%)',
+    heroText: '#c8ff00',
+    badgeBg: '#09090f',
+    badgeText: '#c8ff00',
+  },
+  holo: {
+    receiptBg: '#e0f2fe',
+    text: '#0f172a',
+    muted: '#334155',
+    border: 'rgba(15, 23, 42, 0.2)',
+    heroBg: 'linear-gradient(135deg, #0ea5e9 0%, #a855f7 50%, #ec4899 100%)',
+    heroText: '#ffffff',
+    badgeBg: '#0f172a',
+    badgeText: '#38bdf8',
+  },
+  noir: {
+    receiptBg: '#12121d',
+    text: '#f8fafc',
+    muted: '#94a3b8',
+    border: 'rgba(248, 250, 252, 0.2)',
+    heroBg: 'linear-gradient(135deg, #ff3b6b 0%, #7c3aed 100%)',
+    heroText: '#ffffff',
+    badgeBg: '#c8ff00',
+    badgeText: '#09090f',
+  },
+};
+
+const BARCODE_WEIGHTS = [2, 1, 3, 1, 2, 4, 1, 2, 1, 3, 2, 1, 4, 1, 2, 2, 1, 3, 1, 2, 3, 1, 2, 1];
+
+export default function ReceiptShareCard({ member, predictions, league }) {
+  const [themeId, setThemeId] = useState(member?.receiptTheme || 'wrapped');
+  const [downloading, setDownloading] = useState(false);
+  const receiptRef = useRef(null);
+
+  if (!member) return null;
+
+  const memberPreds = predictions.filter((p) => p.uid === member.uid);
+  const score = calculateMemberScore(member, predictions);
+  const style = THEME_STYLES[themeId] || THEME_STYLES.wrapped;
+
+  const handleDownload = async () => {
+    if (downloading || !receiptRef.current) return;
+    setDownloading(true);
+    try {
+      const html2canvas = (await import('html2canvas')).default;
+      const canvas = await html2canvas(receiptRef.current, {
+        scale: 2,
+        backgroundColor: null,
+        useCORS: true,
+      });
+      const link = document.createElement('a');
+      link.href = canvas.toDataURL('image/png');
+      link.download = `${member.displayName.replace(/[^a-z0-9]/gi, '_')}-2027-receipt.png`;
+      link.click();
+    } finally {
+      setDownloading(false);
+    }
+  };
+
+  return (
+    <div className="flex flex-col items-center gap-6">
+      {/* Theme Switcher + Export */}
+      <div className="w-full max-w-md flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap gap-1.5">
+          {RECEIPT_THEMES.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setThemeId(t.id)}
+              className={`px-3 py-1.5 rounded-full text-xs font-bold border transition-colors ${
+                themeId === t.id
+                  ? 'bg-white text-black border-white'
+                  : 'bg-white/5 text-slate-300 border-white/10 hover:bg-white/10'
+              }`}
+            >
+              {t.name}
+            </button>
+          ))}
+        </div>
+
+        <button
+          type="button"
+          onClick={handleDownload}
+          disabled={downloading}
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#c8ff00] hover:bg-[#d8ff4d] disabled:opacity-50 text-black font-bold text-xs uppercase tracking-wider transition-colors"
+        >
+          {downloading ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
+          {downloading ? 'Printing...' : 'Save PNG'}
+        </button>
+      </div>
+
+      {/* Printable Wrapped-Style Receipt */}
+      <div
+        ref={receiptRef}
+        className="w-full max-w-[390px] select-none drop-shadow-[0_24px_48px_rgba(0,0,0,0.6)]"
+        style={{ '--receipt-bg': style.receiptBg }}
+      >
+        <div className="receipt-zig-top" />
+
+        <div
+          className="receipt-grain px-6 py-5"
+          style={{
+            backgroundColor: style.receiptBg,
+            color: style.text,
+          }}
+        >
+          {/* Wrapped Graphic Header */}
+          <div
+            className="rounded-2xl p-4 mb-5 relative overflow-hidden"
+            style={{
+              background: style.heroBg,
+              color: style.heroText,
+            }}
+          >
+            <div className="flex items-center justify-between text-[10px] font-mono-receipt uppercase tracking-[0.2em] opacity-85">
+              <span>OFFICIAL 2027 SLIP</span>
+              <span>#{league?.code || 'POP27X'}</span>
+            </div>
+            <h3 className="font-display text-2xl font-extrabold tracking-tight leading-none mt-2 uppercase">
+              {member.avatarEmoji} {member.displayName}&apos;s
+              <br />
+              2027 RECEIPT
+            </h3>
+            <div className="mt-3 flex items-center justify-between text-xs font-mono-receipt">
+              <span className="opacity-85 truncate max-w-[65%]">{league?.name || '2027 League'}</span>
+              <span
+                className="px-2 py-0.5 rounded font-bold text-[10px] uppercase"
+                style={{ backgroundColor: style.badgeBg, color: style.badgeText }}
+              >
+                {score.total} PTS LIVE
+              </span>
+            </div>
+          </div>
+
+          {/* Meta line */}
+          <div
+            className="font-mono-receipt text-[11px] flex justify-between pb-3 mb-3 border-b border-dashed"
+            style={{ borderColor: style.border, color: style.muted }}
+          >
+            <span>QTY / PREDICTION</span>
+            <span>PTS</span>
+          </div>
+
+          {/* Itemized Predictions */}
+          {memberPreds.length === 0 ? (
+            <p className="font-mono-receipt text-xs text-center py-6 opacity-70">
+              NO 2027 CALLS PRINTED YET
+            </p>
+          ) : (
+            <ol className="space-y-2.5 font-mono-receipt text-xs">
+              {memberPreds.map((pred, idx) => {
+                const tier = CONFIDENCE_TIERS[pred.tier] || CONFIDENCE_TIERS.safe;
+                const earned = getPredictionPoints(pred);
+                return (
+                  <li key={pred.id} className="flex items-start justify-between gap-3 leading-snug">
+                    <div className="flex items-start gap-2 min-w-0">
+                      <span className="opacity-60 shrink-0">{String(idx + 1).padStart(2, '0')}</span>
+                      <span className="shrink-0">{pred.emoji}</span>
+                      <span className={pred.status === 'missed' ? 'line-through opacity-50' : 'font-semibold'}>
+                        {pred.text}
+                      </span>
+                    </div>
+                    <span className="shrink-0 font-bold tabular-nums">
+                      {pred.status === 'hit' ? `+${earned}` : `${tier.points}p`}
+                    </span>
+                  </li>
+                );
+              })}
+            </ol>
+          )}
+
+          {/* Totals Section */}
+          <div
+            className="font-mono-receipt text-xs mt-5 pt-3 border-t border-dashed space-y-1.5"
+            style={{ borderColor: style.border }}
+          >
+            <div className="flex justify-between" style={{ color: style.muted }}>
+              <span>EARLY LOCK-IN BONUS</span>
+              <span>{member.lockedInEarly ? '+1 PT' : '0 PTS'}</span>
+            </div>
+            <div className="flex justify-between" style={{ color: style.muted }}>
+              <span>MAX POTENTIAL</span>
+              <span>{score.potential} PTS</span>
+            </div>
+            <div className="flex justify-between text-base font-extrabold pt-1">
+              <span>TOTAL SCORE</span>
+              <span>{score.total} PTS</span>
+            </div>
+          </div>
+
+          {/* Barcode Footer */}
+          <div
+            className="mt-5 pt-4 border-t border-dashed flex flex-col items-center gap-2"
+            style={{ borderColor: style.border }}
+          >
+            <div className="flex items-stretch justify-center gap-[2px] h-10 w-full max-w-[240px]">
+              {BARCODE_WEIGHTS.map((w, i) => (
+                <div
+                  key={i}
+                  style={{
+                    flex: w,
+                    backgroundColor: i % 2 === 0 ? style.text : 'transparent',
+                  }}
+                />
+              ))}
+            </div>
+            <div className="font-mono-receipt text-[10px] tracking-[0.25em] uppercase opacity-70 flex items-center gap-1">
+              <Sparkles size={10} />
+              POPCULTURE 2027 WRAPPED
+            </div>
+          </div>
+        </div>
+
+        <div className="receipt-zig-bottom" />
+      </div>
+    </div>
+  );
+}

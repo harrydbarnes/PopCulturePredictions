@@ -1,0 +1,246 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// This security rules file assumes the following data structures
+// for the 2027 Pop Culture Predictions app:
+//
+// 1. Collection: leagues/{leagueId}
+//    Document ID: auto-generated league ID
+//    Fields:
+//      - name: string (required, 1-60 chars) - League display name
+//      - code: string (required, 4-12 chars, immutable) - Invite code
+//      - createdBy: string (required, == request.auth.uid on create, immutable) - Host UID
+//      - createdAt: timestamp (required, immutable) - Creation timestamp
+//      - lockDate: string (required, 1-40 chars) - Prediction lock date string
+//      - memberUids: list<string> (required, 1-50 items) - UIDs of league members
+//
+// 2. Collection: leagues/{leagueId}/members/{uid}
+//    Document ID: Firebase Auth UID
+//    Fields:
+//      - uid: string (required, == doc ID, immutable) - Member UID
+//      - displayName: string (required, 1-40 chars) - Display name
+//      - avatarEmoji: string (required, 1-8 chars) - Avatar emoji
+//      - role: string (required, 'host' | 'member') - League role
+//      - joinedAt: timestamp (required, immutable) - Join timestamp
+//      - lockedInEarly: bool (required) - Early lock-in badge flag
+//      - receiptTheme: string (required, 1-40 chars) - Receipt visual theme
+//
+// 3. Collection: leagues/{leagueId}/predictions/{predictionId}
+//    Document ID: auto-generated prediction ID
+//    Fields:
+//      - uid: string (required, == request.auth.uid on create, immutable) - Author UID
+//      - authorName: string (required, 1-40 chars) - Denormalized author display name
+//      - text: string (required, 1-180 chars) - Prediction text
+//      - category: string (required, 1-40 chars) - Pop culture category
+//      - emoji: string (required, 1-8 chars) - Prediction emoji
+//      - tier: string (required, 'safe' | 'bold' | 'wildcard') - Confidence tier
+//      - status: string (required, 'pending' | 'hit' | 'missed') - Resolution status
+//      - loneWolf: bool (required) - Lone wolf bonus flag
+//      - createdAt: timestamp (required, immutable) - Creation timestamp
+//      - updatedAt: timestamp (required) - Last update timestamp
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Default deny all access
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isDocOwner() {
+      return isAuthenticated() && request.auth.uid == resource.data.uid;
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function leagueExists(leagueId) {
+      return exists(/databases/$(database)/documents/leagues/$(leagueId));
+    }
+
+    function getLeague(leagueId) {
+      return get(/databases/$(database)/documents/leagues/$(leagueId)).data;
+    }
+
+    function isLeagueHost(leagueId) {
+      return isAuthenticated() &&
+             leagueExists(leagueId) &&
+             getLeague(leagueId).createdBy == request.auth.uid;
+    }
+
+    function isLeagueMember(leagueId) {
+      return isAuthenticated() &&
+             leagueExists(leagueId) &&
+             request.auth.uid in getLeague(leagueId).memberUids;
+    }
+
+    // ===============================================================
+    // Domain Validators (Used in BOTH create and update)
+    // ===============================================================
+
+    function isValidLeague(data) {
+      return hasOnlyAllowedFields(['name', 'code', 'createdBy', 'createdAt', 'lockDate', 'memberUids']) &&
+             hasRequiredFields(['name', 'code', 'createdBy', 'createdAt', 'lockDate', 'memberUids']) &&
+             isValidString(data.name, 1, 60) &&
+             isValidString(data.code, 4, 12) &&
+             isValidString(data.createdBy, 1, 128) &&
+             data.createdAt is timestamp &&
+             isValidString(data.lockDate, 1, 40) &&
+             data.memberUids is list &&
+             data.memberUids.size() >= 1 &&
+             data.memberUids.size() <= 50;
+    }
+
+    function isHostLeagueUpdate() {
+      return resource.data.createdBy == request.auth.uid &&
+             request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'lockDate']);
+    }
+
+    function isSelfJoinLeagueUpdate() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberUids']) &&
+             !(request.auth.uid in resource.data.memberUids) &&
+             request.auth.uid in request.resource.data.memberUids &&
+             request.resource.data.memberUids.size() == resource.data.memberUids.size() + 1 &&
+             request.resource.data.memberUids.hasAll(resource.data.memberUids);
+    }
+
+    function isValidMember(data, uid) {
+      return hasOnlyAllowedFields(['uid', 'displayName', 'avatarEmoji', 'role', 'joinedAt', 'lockedInEarly', 'receiptTheme']) &&
+             hasRequiredFields(['uid', 'displayName', 'avatarEmoji', 'role', 'joinedAt', 'lockedInEarly', 'receiptTheme']) &&
+             data.uid is string &&
+             data.uid == uid &&
+             isValidString(data.displayName, 1, 40) &&
+             isValidString(data.avatarEmoji, 1, 8) &&
+             data.role in ['host', 'member'] &&
+             data.joinedAt is timestamp &&
+             data.lockedInEarly is bool &&
+             isValidString(data.receiptTheme, 1, 40);
+    }
+
+    function isValidPrediction(data) {
+      return hasOnlyAllowedFields(['uid', 'authorName', 'text', 'category', 'emoji', 'tier', 'status', 'loneWolf', 'createdAt', 'updatedAt']) &&
+             hasRequiredFields(['uid', 'authorName', 'text', 'category', 'emoji', 'tier', 'status', 'loneWolf', 'createdAt', 'updatedAt']) &&
+             isValidString(data.uid, 1, 128) &&
+             isValidString(data.authorName, 1, 40) &&
+             isValidString(data.text, 1, 180) &&
+             isValidString(data.category, 1, 40) &&
+             isValidString(data.emoji, 1, 8) &&
+             data.tier in ['safe', 'bold', 'wildcard'] &&
+             data.status in ['pending', 'hit', 'missed'] &&
+             data.loneWolf is bool &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    match /leagues/{leagueId} {
+      // Any authenticated user can read leagues to look up by invite code and join.
+      // League documents contain no PII.
+      allow read: if isAuthenticated();
+
+      // Authenticated users can create a league as host with themselves as the initial member.
+      allow create: if isAuthenticated() &&
+                       isValidLeague(request.resource.data) &&
+                       request.resource.data.createdBy == request.auth.uid &&
+                       request.resource.data.memberUids.size() == 1 &&
+                       request.auth.uid in request.resource.data.memberUids;
+
+      // Host can update name/lockDate, or an authenticated user can join by adding only their own UID.
+      allow update: if isAuthenticated() &&
+                       isValidLeague(request.resource.data) &&
+                       areImmutableFieldsUnchanged(['createdBy', 'code', 'createdAt']) &&
+                       (isHostLeagueUpdate() || isSelfJoinLeagueUpdate());
+
+      // Only the league creator/host can delete the league.
+      allow delete: if isAuthenticated() &&
+                       resource.data.createdBy == request.auth.uid;
+
+      // -------------------------------------------------------------
+      // Members Subcollection
+      // -------------------------------------------------------------
+      match /members/{uid} {
+        // League members (or the member themselves) can read member profiles.
+        allow read: if isOwner(uid) || isLeagueMember(leagueId);
+
+        // Users can create their own member doc; only the league host can assign 'host' role.
+        allow create: if isOwner(uid) &&
+                         leagueExists(leagueId) &&
+                         isValidMember(request.resource.data, uid) &&
+                         (request.resource.data.role == 'member' || isLeagueHost(leagueId));
+
+        // Users can update their own member doc; cannot self-escalate role to 'host'.
+        allow update: if isOwner(uid) &&
+                         leagueExists(leagueId) &&
+                         isValidMember(request.resource.data, uid) &&
+                         areImmutableFieldsUnchanged(['uid', 'joinedAt']) &&
+                         (request.resource.data.role == resource.data.role || isLeagueHost(leagueId));
+
+        // Member themselves or the league host can remove the member doc.
+        allow delete: if isOwner(uid) || isLeagueHost(leagueId);
+      }
+
+      // -------------------------------------------------------------
+      // Predictions Subcollection
+      // -------------------------------------------------------------
+      match /predictions/{predictionId} {
+        // Only league members can read predictions in the league.
+        allow read: if isLeagueMember(leagueId);
+
+        // League members can create their own predictions starting as 'pending' and loneWolf == false.
+        allow create: if isLeagueMember(leagueId) &&
+                         isValidPrediction(request.resource.data) &&
+                         request.resource.data.uid == request.auth.uid &&
+                         request.resource.data.status == 'pending' &&
+                         request.resource.data.loneWolf == false;
+
+        // Author can edit prediction content + status/loneWolf/updatedAt.
+        // League host can update status, loneWolf, and updatedAt.
+        allow update: if isValidPrediction(request.resource.data) &&
+                         areImmutableFieldsUnchanged(['uid', 'createdAt']) &&
+                         (
+                           (isDocOwner() &&
+                            isLeagueMember(leagueId) &&
+                            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text', 'category', 'emoji', 'tier', 'status', 'loneWolf', 'updatedAt'])) ||
+                           (isLeagueHost(leagueId) &&
+                            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'loneWolf', 'updatedAt']))
+                         );
+
+        // Author (if still a league member) or league host can delete a prediction.
+        allow delete: if (isDocOwner() && isLeagueMember(leagueId)) || isLeagueHost(leagueId);
+      }
+    }
+  }
+}
