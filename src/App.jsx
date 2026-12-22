@@ -322,9 +322,11 @@ export default function App() {
       <header className="sticky top-0 z-30 backdrop-blur-xl bg-[#09090f]/80 border-b border-white/10">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-[#c8ff00] text-black flex items-center justify-center font-display font-extrabold text-lg">
-              27
-            </div>
+            <img
+              src={`${import.meta.env.BASE_URL}icon-27.jpg`}
+              alt="PopCulture 2027 logo"
+              className="w-10 h-10 rounded-xl object-cover border border-white/10 shadow-md"
+            />
             <div>
               <h1 className="font-display text-lg font-extrabold tracking-tight text-white leading-none">
                 PopCulture 2027
