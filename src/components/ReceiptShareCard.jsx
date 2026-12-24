@@ -5,6 +5,7 @@ import {
   RECEIPT_THEMES,
   calculateMemberScore,
   getPredictionPoints,
+  isPredictionVetoed,
 } from '../lib/scoring';
 
 const THEME_STYLES = {
@@ -52,7 +53,7 @@ const THEME_STYLES = {
 
 const BARCODE_WEIGHTS = [2, 1, 3, 1, 2, 4, 1, 2, 1, 3, 2, 1, 4, 1, 2, 2, 1, 3, 1, 2, 3, 1, 2, 1];
 
-export default function ReceiptShareCard({ member, predictions, league }) {
+export default function ReceiptShareCard({ member, predictions, league, memberCount = 1 }) {
   const [themeId, setThemeId] = useState(member?.receiptTheme || 'wrapped');
   const [downloading, setDownloading] = useState(false);
   const [sharing, setSharing] = useState(false);
@@ -60,8 +61,8 @@ export default function ReceiptShareCard({ member, predictions, league }) {
 
   if (!member) return null;
 
-  const memberPreds = predictions.filter((p) => p.uid === member.uid);
-  const score = calculateMemberScore(member, predictions);
+  const memberPreds = predictions.filter((p) => p.uid === member.uid && !isPredictionVetoed(p, memberCount));
+  const score = calculateMemberScore(member, predictions, memberCount);
   const style = THEME_STYLES[themeId] || THEME_STYLES.wrapped;
   const canNativeShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
 
@@ -121,13 +122,14 @@ export default function ReceiptShareCard({ member, predictions, league }) {
     <div className="flex flex-col items-center gap-5">
       {/* Theme Switcher + Export */}
       <div className="w-full max-w-[390px] flex flex-col gap-3">
-        <div className="no-scrollbar flex items-center justify-center gap-1.5 overflow-x-auto pb-1">
+        <div className="grid grid-cols-2 gap-2">
           {RECEIPT_THEMES.map((t) => (
             <button
               key={t.id}
               type="button"
               onClick={() => setThemeId(t.id)}
-              className={`shrink-0 min-h-[38px] px-3.5 py-1.5 rounded-full text-xs font-bold border transition-colors ${
+              aria-pressed={themeId === t.id}
+              className={`min-h-[40px] px-3 py-2 rounded-xl text-xs font-bold border transition-colors text-center ${
                 themeId === t.id
                   ? 'bg-white text-black border-white'
                   : 'bg-white/5 text-slate-300 border-white/10 hover:bg-white/10'

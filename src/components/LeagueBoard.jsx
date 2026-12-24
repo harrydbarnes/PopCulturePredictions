@@ -12,12 +12,15 @@ import {
   PlusCircle,
   LogIn,
   Link2,
+  Ban,
 } from 'lucide-react';
 import {
   CATEGORIES,
   CONFIDENCE_TIERS,
   calculateMemberScore,
   getPredictionPoints,
+  getVetoThreshold,
+  isPredictionVetoed,
 } from '../lib/scoring';
 
 export default function LeagueBoard({
@@ -26,6 +29,7 @@ export default function LeagueBoard({
   predictions,
   currentUser,
   onUpdatePrediction,
+  onToggleVeto,
   onOpenMemberReceipt,
   onOpenCreateLeague,
   onOpenJoinLeague,
@@ -37,15 +41,17 @@ export default function LeagueBoard({
   const [memberFilter, setMemberFilter] = useState('all');
 
   const isHost = league?.createdBy === currentUser?.uid;
+  const memberCount = members.length;
+  const vetoThreshold = getVetoThreshold(memberCount);
 
   const rankedMembers = useMemo(() => {
     return members
       .map((member) => ({
         ...member,
-        score: calculateMemberScore(member, predictions),
+        score: calculateMemberScore(member, predictions, memberCount),
       }))
       .sort((a, b) => b.score.total - a.score.total || b.score.hits - a.score.hits);
-  }, [members, predictions]);
+  }, [members, predictions, memberCount]);
 
   const filteredPredictions = useMemo(() => {
     return predictions.filter((p) => {
@@ -281,12 +287,20 @@ export default function LeagueBoard({
               {filteredPredictions.map((pred) => {
                 const tierInfo = CONFIDENCE_TIERS[pred.tier] || CONFIDENCE_TIERS.safe;
                 const canScore = isHost || pred.uid === currentUser.uid;
-                const earned = getPredictionPoints(pred);
+                const isAuthor = pred.uid === currentUser.uid;
+                const vetoUids = Array.isArray(pred.vetoUids) ? pred.vetoUids : [];
+                const hasVotedVeto = vetoUids.includes(currentUser.uid);
+                const vetoed = isPredictionVetoed(pred, memberCount);
+                const earned = getPredictionPoints(pred, memberCount);
 
                 return (
                   <li
                     key={pred.id}
-                    className="p-4 rounded-2xl bg-white/[0.03] border border-white/10 space-y-3"
+                    className={`p-4 rounded-2xl border space-y-3 ${
+                      vetoed
+                        ? 'bg-rose-500/5 border-rose-500/30 opacity-80'
+                        : 'bg-white/[0.03] border-white/10'
+                    }`}
                   >
                     <div className="flex items-start gap-3">
                       <span className="w-9 h-9 rounded-xl bg-white/5 flex items-center justify-center text-lg shrink-0">
@@ -299,69 +313,103 @@ export default function LeagueBoard({
                           <span className="font-mono-receipt text-[#c8ff00]">
                             {tierInfo.label} ({tierInfo.badge})
                           </span>
-                          {earned > 0 && (
-                            <span className="font-mono-receipt font-bold text-emerald-400">
-                              +{earned} earned
+                          {vetoed ? (
+                            <span className="inline-flex items-center gap-1 font-mono-receipt font-bold text-rose-400">
+                              <Ban size={12} /> Vetoed · Too Obvious
                             </span>
+                          ) : (
+                            earned > 0 && (
+                              <span className="font-mono-receipt font-bold text-emerald-400">
+                                +{earned} earned
+                              </span>
+                            )
                           )}
                         </div>
-                        <p className="text-sm sm:text-base text-slate-100 leading-snug">
+                        <p
+                          className={`text-sm sm:text-base leading-snug ${
+                            vetoed ? 'line-through text-slate-400' : 'text-slate-100'
+                          }`}
+                        >
                           {pred.text}
                         </p>
                       </div>
                     </div>
 
-                    {/* Scoring Action Bar */}
-                    {canScore && (
+                    {/* Scoring & Veto Action Bar */}
+                    {(canScore || (!isAuthor && memberCount > 1)) && (
                       <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-white/5">
-                        <span className="text-[11px] uppercase tracking-wider text-slate-500 mr-1">
-                          Outcome:
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => cycleStatus(pred, 'hit')}
-                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold transition-colors ${
-                            pred.status === 'hit'
-                              ? 'bg-emerald-500 text-black'
-                              : 'bg-white/5 text-slate-300 hover:bg-emerald-500/20'
-                          }`}
-                        >
-                          <CheckCircle2 size={13} /> Hit
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => cycleStatus(pred, 'missed')}
-                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold transition-colors ${
-                            pred.status === 'missed'
-                              ? 'bg-rose-500 text-white'
-                              : 'bg-white/5 text-slate-300 hover:bg-rose-500/20'
-                          }`}
-                        >
-                          <XCircle size={13} /> Missed
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => cycleStatus(pred, 'pending')}
-                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold transition-colors ${
-                            pred.status === 'pending'
-                              ? 'bg-slate-200 text-black'
-                              : 'bg-white/5 text-slate-300 hover:bg-white/10'
-                          }`}
-                        >
-                          <Clock size={13} /> Pending
-                        </button>
+                        {canScore && !vetoed && (
+                          <>
+                            <span className="text-[11px] uppercase tracking-wider text-slate-500 mr-1">
+                              Outcome:
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => cycleStatus(pred, 'hit')}
+                              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold transition-colors ${
+                                pred.status === 'hit'
+                                  ? 'bg-emerald-500 text-black'
+                                  : 'bg-white/5 text-slate-300 hover:bg-emerald-500/20'
+                              }`}
+                            >
+                              <CheckCircle2 size={13} /> Hit
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => cycleStatus(pred, 'missed')}
+                              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold transition-colors ${
+                                pred.status === 'missed'
+                                  ? 'bg-rose-500 text-white'
+                                  : 'bg-white/5 text-slate-300 hover:bg-rose-500/20'
+                              }`}
+                            >
+                              <XCircle size={13} /> Missed
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => cycleStatus(pred, 'pending')}
+                              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold transition-colors ${
+                                pred.status === 'pending'
+                                  ? 'bg-slate-200 text-black'
+                                  : 'bg-white/5 text-slate-300 hover:bg-white/10'
+                              }`}
+                            >
+                              <Clock size={13} /> Pending
+                            </button>
 
-                        {pred.status === 'hit' && (
+                            {pred.status === 'hit' && (
+                              <button
+                                type="button"
+                                onClick={() => toggleLoneWolf(pred)}
+                                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold transition-colors ${
+                                  pred.loneWolf
+                                    ? 'bg-amber-400 text-black'
+                                    : 'bg-white/5 text-amber-300 border border-amber-400/30 hover:bg-amber-400/15'
+                                }`}
+                              >
+                                <Flame size={13} /> Lone Wolf +2
+                              </button>
+                            )}
+                          </>
+                        )}
+
+                        {!isAuthor && memberCount > 1 && (
                           <button
                             type="button"
-                            onClick={() => toggleLoneWolf(pred)}
-                            className={`ml-auto inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold transition-colors ${
-                              pred.loneWolf
-                                ? 'bg-amber-400 text-black'
-                                : 'bg-white/5 text-amber-300 border border-amber-400/30 hover:bg-amber-400/15'
+                            onClick={() => onToggleVeto?.(pred)}
+                            aria-pressed={hasVotedVeto}
+                            title={`Majority (${vetoThreshold}) vetoes this pick as too obvious`}
+                            className={`ml-auto inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold transition-colors ${
+                              hasVotedVeto
+                                ? 'bg-rose-500/25 text-rose-200 border border-rose-500/50'
+                                : 'bg-white/5 text-slate-300 border border-white/10 hover:bg-rose-500/15 hover:text-rose-200'
                             }`}
                           >
-                            <Flame size={13} /> Lone Wolf +2
+                            <Ban size={13} />
+                            {hasVotedVeto ? 'Vetoed' : 'Too Obvious'}
+                            <span className="font-mono-receipt text-[11px] opacity-80">
+                              ({vetoUids.length}/{vetoThreshold})
+                            </span>
                           </button>
                         )}
                       </div>

@@ -9,11 +9,14 @@ export const CATEGORIES = [
   { id: 'wildcard', emoji: '🔮', label: 'Wildcard', color: '#f97316' },
 ];
 
+export const MAX_SLIP_CREDITS = 12;
+
 export const CONFIDENCE_TIERS = {
   safe: {
     id: 'safe',
     label: 'Safe',
     points: 1,
+    cost: 1,
     badge: '+1 PT',
     description: 'Likely to happen in 2027',
   },
@@ -21,6 +24,7 @@ export const CONFIDENCE_TIERS = {
     id: 'bold',
     label: 'Bold',
     points: 3,
+    cost: 2,
     badge: '+3 PTS',
     description: 'Spicy take with real upside',
   },
@@ -28,6 +32,7 @@ export const CONFIDENCE_TIERS = {
     id: 'wildcard',
     label: 'Wildcard',
     points: 5,
+    cost: 3,
     badge: '+5 PTS',
     description: 'Unhinged chaos call',
   },
@@ -69,26 +74,50 @@ export function getCategoryById(id) {
   return CATEGORIES.find((c) => c.id === id) || CATEGORIES[CATEGORIES.length - 1];
 }
 
-export function getPredictionPoints(prediction) {
+export function getVetoThreshold(memberCount = 1) {
+  const otherMembers = Math.max(0, memberCount - 1);
+  if (otherMembers === 0) return Infinity;
+  return Math.floor(otherMembers / 2) + 1;
+}
+
+export function isPredictionVetoed(prediction, memberCount = 1) {
+  const votes = Array.isArray(prediction?.vetoUids) ? prediction.vetoUids.length : 0;
+  return votes >= getVetoThreshold(memberCount);
+}
+
+export function getUsedCredits(predictions, uid, memberCount = 1) {
+  return predictions
+    .filter((p) => p.uid === uid && !isPredictionVetoed(p, memberCount))
+    .reduce((sum, p) => {
+      const tier = CONFIDENCE_TIERS[p.tier] || CONFIDENCE_TIERS.safe;
+      return sum + (tier.cost || 1);
+    }, 0);
+}
+
+export function getPredictionPoints(prediction, memberCount = 1) {
+  if (isPredictionVetoed(prediction, memberCount)) return 0;
   if (prediction.status !== 'hit') return 0;
   const tier = CONFIDENCE_TIERS[prediction.tier] || CONFIDENCE_TIERS.safe;
   const loneWolfBonus = prediction.loneWolf ? BONUS_POINTS.LONE_WOLF : 0;
   return tier.points + loneWolfBonus;
 }
 
-export function getPotentialPoints(prediction) {
+export function getPotentialPoints(prediction, memberCount = 1) {
+  if (isPredictionVetoed(prediction, memberCount)) return 0;
   const tier = CONFIDENCE_TIERS[prediction.tier] || CONFIDENCE_TIERS.safe;
   return tier.points;
 }
 
-export function calculateMemberScore(member, predictions) {
+export function calculateMemberScore(member, predictions, memberCount = 1) {
   const mine = predictions.filter((p) => p.uid === member.uid);
-  const hitPoints = mine.reduce((sum, p) => sum + getPredictionPoints(p), 0);
-  const earlyBonus = mine.length > 0 && member.lockedInEarly ? BONUS_POINTS.EARLY_LOCK_IN : 0;
-  const hits = mine.filter((p) => p.status === 'hit').length;
-  const missed = mine.filter((p) => p.status === 'missed').length;
-  const pending = mine.filter((p) => p.status === 'pending').length;
-  const potential = mine.reduce((sum, p) => sum + getPotentialPoints(p), 0);
+  const activeMine = mine.filter((p) => !isPredictionVetoed(p, memberCount));
+  const hitPoints = activeMine.reduce((sum, p) => sum + getPredictionPoints(p, memberCount), 0);
+  const earlyBonus = activeMine.length > 0 && member.lockedInEarly ? BONUS_POINTS.EARLY_LOCK_IN : 0;
+  const hits = activeMine.filter((p) => p.status === 'hit').length;
+  const missed = activeMine.filter((p) => p.status === 'missed').length;
+  const pending = activeMine.filter((p) => p.status === 'pending').length;
+  const vetoed = mine.length - activeMine.length;
+  const potential = activeMine.reduce((sum, p) => sum + getPotentialPoints(p, memberCount), 0);
 
   return {
     total: hitPoints + earlyBonus,
@@ -97,7 +126,8 @@ export function calculateMemberScore(member, predictions) {
     hits,
     missed,
     pending,
-    count: mine.length,
+    vetoed,
+    count: activeMine.length,
     potential: potential + earlyBonus,
   };
 }

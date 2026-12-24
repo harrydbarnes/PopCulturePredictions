@@ -15,6 +15,7 @@ import {
   saveLocalState,
   subscribeLeagueDetails,
   subscribeUserLeagues,
+  toggleFirestorePredictionVeto,
   updateFirestoreMember,
   updateFirestorePrediction,
 } from './lib/leagueStore';
@@ -218,6 +219,34 @@ export default function App() {
         ),
       },
     }));
+  };
+
+  const handleToggleVeto = async (prediction) => {
+    if (!activeLeague || !prediction || prediction.uid === currentUser.uid) return;
+    const existing = Array.isArray(prediction.vetoUids) ? prediction.vetoUids : [];
+    const hasVoted = existing.includes(currentUser.uid);
+
+    try {
+      if (isFirebaseConfigured) {
+        await toggleFirestorePredictionVeto(activeLeague.id, prediction.id, currentUser.uid, hasVoted);
+      } else {
+        const nextVetoUids = hasVoted
+          ? existing.filter((uid) => uid !== currentUser.uid)
+          : [...existing, currentUser.uid];
+        setLocalState((prev) => ({
+          ...prev,
+          predictionsByLeague: {
+            ...prev.predictionsByLeague,
+            [activeLeague.id]: (prev.predictionsByLeague[activeLeague.id] || []).map((p) =>
+              p.id === prediction.id ? { ...p, vetoUids: nextVetoUids } : p
+            ),
+          },
+        }));
+      }
+      showToast(hasVoted ? 'Removed your veto vote.' : 'Voted to veto as too obvious.');
+    } catch (err) {
+      showToast(err?.message || 'Could not update veto vote.', 'error');
+    }
   };
 
   const handleDeletePrediction = async (predictionId) => {
@@ -481,6 +510,7 @@ export default function App() {
             <PredictionBuilder
               predictions={predictions}
               currentUser={currentUser}
+              memberCount={members.length}
               onAddPrediction={handleAddPrediction}
               onDeletePrediction={handleDeletePrediction}
               onOpenReceipt={() => switchTab('receipt')}
@@ -494,6 +524,7 @@ export default function App() {
               predictions={predictions}
               currentUser={currentUser}
               onUpdatePrediction={handleUpdatePrediction}
+              onToggleVeto={handleToggleVeto}
               onOpenMemberReceipt={(member) => setReceiptMember(member)}
               onOpenCreateLeague={() => {
                 setDialogError('');
@@ -524,6 +555,7 @@ export default function App() {
                 member={myMemberRecord}
                 predictions={predictions}
                 league={activeLeague}
+                memberCount={members.length}
               />
             </div>
           )}
@@ -659,6 +691,7 @@ export default function App() {
           member={receiptMember}
           predictions={predictions}
           league={activeLeague}
+          memberCount={members.length}
         />
       </ModernDialog>
 

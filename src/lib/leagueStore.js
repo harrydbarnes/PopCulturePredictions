@@ -10,6 +10,7 @@ import {
   query,
   where,
   arrayUnion,
+  arrayRemove,
   serverTimestamp,
 } from 'firebase/firestore';
 import { db, ensureSignedIn, isFirebaseConfigured } from './firebase';
@@ -271,6 +272,7 @@ export async function addFirestorePrediction(leagueId, prediction) {
     ...prediction,
     status: 'pending',
     loneWolf: false,
+    vetoUids: [],
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });
@@ -279,6 +281,13 @@ export async function addFirestorePrediction(leagueId, prediction) {
 export async function updateFirestorePrediction(leagueId, predictionId, patch) {
   return updateDoc(doc(db, 'leagues', leagueId, 'predictions', predictionId), {
     ...patch,
+    updatedAt: serverTimestamp(),
+  });
+}
+
+export async function toggleFirestorePredictionVeto(leagueId, predictionId, uid, hasVoted) {
+  return updateDoc(doc(db, 'leagues', leagueId, 'predictions', predictionId), {
+    vetoUids: hasVoted ? arrayRemove(uid) : arrayUnion(uid),
     updatedAt: serverTimestamp(),
   });
 }

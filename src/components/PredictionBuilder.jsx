@@ -1,6 +1,15 @@
 import React, { useState } from 'react';
-import { Plus, Sparkles, Trash2, CheckCircle2, XCircle, Clock, Flame } from 'lucide-react';
-import { CATEGORIES, CONFIDENCE_TIERS, getCategoryById, getPredictionPoints } from '../lib/scoring';
+import { Plus, Sparkles, Trash2, CheckCircle2, XCircle, Clock, Flame, Ban } from 'lucide-react';
+import {
+  CATEGORIES,
+  CONFIDENCE_TIERS,
+  MAX_SLIP_CREDITS,
+  getCategoryById,
+  getPredictionPoints,
+  getUsedCredits,
+  isPredictionVetoed,
+} from '../lib/scoring';
+import AttenboroughShameModal, { isAttenboroughDeathPick } from './AttenboroughShameModal';
 
 const PROMPTS_2027 = [
   { category: 'music', emoji: '🎵', tier: 'bold', text: 'Rihanna finally announces a 2027 stadium world tour' },
@@ -14,6 +23,7 @@ const PROMPTS_2027 = [
 export default function PredictionBuilder({
   predictions,
   currentUser,
+  memberCount = 1,
   onAddPrediction,
   onDeletePrediction,
   onOpenReceipt,
@@ -22,14 +32,27 @@ export default function PredictionBuilder({
   const [categoryId, setCategoryId] = useState('music');
   const [tier, setTier] = useState('bold');
   const [submitting, setSubmitting] = useState(false);
+  const [shameStep, setShameStep] = useState(-1);
 
   const myPredictions = predictions.filter((p) => p.uid === currentUser.uid);
   const selectedCategory = getCategoryById(categoryId);
+  const usedCredits = getUsedCredits(predictions, currentUser.uid, memberCount);
+  const remainingCredits = Math.max(0, MAX_SLIP_CREDITS - usedCredits);
+  const selectedTierCost = CONFIDENCE_TIERS[tier]?.cost || 1;
+  const canAffordSelectedTier = remainingCredits >= selectedTierCost;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     const trimmed = text.trim();
     if (!trimmed || submitting) return;
+
+    if (isAttenboroughDeathPick(trimmed, selectedCategory.id)) {
+      setShameStep(0);
+      return;
+    }
+
+    if (!canAffordSelectedTier) return;
+
     setSubmitting(true);
     try {
       await onAddPrediction({
@@ -44,14 +67,31 @@ export default function PredictionBuilder({
     }
   };
 
+  const handleShameNext = () => {
+    setShameStep((prev) => {
+      if (prev >= 4) {
+        setText('');
+        return -1;
+      }
+      return prev + 1;
+    });
+  };
+
   const applyPrompt = (prompt) => {
     setCategoryId(prompt.category);
-    setTier(prompt.tier);
+    const promptCost = CONFIDENCE_TIERS[prompt.tier]?.cost || 1;
+    if (remainingCredits >= promptCost) {
+      setTier(prompt.tier);
+    } else if (remainingCredits >= 1) {
+      setTier('safe');
+    }
     setText(prompt.text);
   };
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <AttenboroughShameModal stepIndex={shameStep} onNext={handleShameNext} />
+
       {/* Left: Composer */}
       <section className="lg:col-span-5 squircle bg-[#12121d] border border-white/10 p-6 shadow-xl">
         <div className="flex items-center justify-between mb-4">
@@ -66,6 +106,25 @@ export default function PredictionBuilder({
           <span className="text-2xl" aria-hidden="true">
             {selectedCategory.emoji}
           </span>
+        </div>
+
+        {/* Credits Budget Bar */}
+        <div className="mb-5 p-3.5 rounded-xl bg-black/35 border border-white/10">
+          <div className="flex items-center justify-between text-xs font-mono-receipt mb-2">
+            <span className="uppercase tracking-wider text-slate-400">Slip Budget</span>
+            <span className={remainingCredits === 0 ? 'text-rose-400 font-bold' : 'text-[#c8ff00] font-bold'}>
+              {remainingCredits} / {MAX_SLIP_CREDITS} credits left
+            </span>
+          </div>
+          <div className="h-2 w-full rounded-full bg-white/10 overflow-hidden">
+            <div
+              className="h-full rounded-full bg-[#c8ff00] transition-all duration-300"
+              style={{ width: `${Math.min(100, (usedCredits / MAX_SLIP_CREDITS) * 100)}%` }}
+            />
+          </div>
+          <p className="text-[11px] text-slate-400 mt-2">
+            Higher confidence earns more points, but costs more credits (fewer total picks).
+          </p>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-5">
@@ -129,32 +188,48 @@ export default function PredictionBuilder({
           {/* Confidence Tier */}
           <div>
             <span className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">
-              3. Confidence Tier (Points on Hit)
+              3. Confidence Tier (Points if it comes true)
             </span>
             <div className="grid grid-cols-3 gap-2">
-              {Object.values(CONFIDENCE_TIERS).map((t) => (
-                <label
-                  key={t.id}
-                  className="tier-option cursor-pointer rounded-xl border border-white/10 bg-white/[0.03] p-3 flex flex-col items-center text-center transition-colors hover:bg-white/[0.06]"
-                >
-                  <input
-                    type="radio"
-                    name="confidence-tier"
-                    value={t.id}
-                    checked={tier === t.id}
-                    onChange={() => setTier(t.id)}
-                    className="sr-only"
-                  />
-                  <span className="text-xs font-mono-receipt font-bold text-[#c8ff00]">{t.badge}</span>
-                  <span className="text-sm font-bold text-white mt-0.5">{t.label}</span>
-                </label>
-              ))}
+              {Object.values(CONFIDENCE_TIERS).map((t) => {
+                const affordable = remainingCredits >= t.cost;
+                return (
+                  <label
+                    key={t.id}
+                    className={`tier-option rounded-xl border border-white/10 bg-white/[0.03] p-3 flex flex-col items-center text-center transition-colors ${
+                      affordable ? 'cursor-pointer hover:bg-white/[0.06]' : 'opacity-40 cursor-not-allowed'
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="confidence-tier"
+                      value={t.id}
+                      checked={tier === t.id}
+                      disabled={!affordable}
+                      onChange={() => setTier(t.id)}
+                      className="sr-only"
+                    />
+                    <span className="text-xs font-mono-receipt font-bold text-[#c8ff00]">{t.badge}</span>
+                    <span className="text-sm font-bold text-white mt-0.5">{t.label}</span>
+                    <span className="text-[10px] font-mono-receipt text-slate-400 mt-1">
+                      {t.cost} {t.cost === 1 ? 'credit' : 'credits'}
+                    </span>
+                  </label>
+                );
+              })}
             </div>
+            {!canAffordSelectedTier && (
+              <p className="text-xs text-rose-400 mt-2">
+                {remainingCredits === 0
+                  ? 'You have used all 12 credits! Delete a pick to free up space.'
+                  : `Not enough credits for ${CONFIDENCE_TIERS[tier]?.label}. Choose a lower tier or remove a pick.`}
+              </p>
+            )}
           </div>
 
           <button
             type="submit"
-            disabled={!text.trim() || submitting}
+            disabled={!text.trim() || submitting || !canAffordSelectedTier}
             className="w-full py-3.5 px-5 rounded-xl bg-[#c8ff00] hover:bg-[#d8ff4d] disabled:opacity-40 text-black font-display font-extrabold text-base flex items-center justify-center gap-2 transition-transform active:scale-[0.99]"
           >
             <Plus size={18} strokeWidth={3} />
@@ -215,11 +290,16 @@ export default function PredictionBuilder({
           <ul className="space-y-3">
             {myPredictions.map((pred) => {
               const tierInfo = CONFIDENCE_TIERS[pred.tier] || CONFIDENCE_TIERS.safe;
-              const earned = getPredictionPoints(pred);
+              const vetoed = isPredictionVetoed(pred, memberCount);
+              const earned = getPredictionPoints(pred, memberCount);
               return (
                 <li
                   key={pred.id}
-                  className="group flex items-start gap-3.5 p-4 rounded-2xl bg-white/[0.03] border border-white/10 hover:border-white/20 transition-colors"
+                  className={`group flex items-start gap-3.5 p-4 rounded-2xl border transition-colors ${
+                    vetoed
+                      ? 'bg-rose-500/5 border-rose-500/30 opacity-75'
+                      : 'bg-white/[0.03] border-white/10 hover:border-white/20'
+                  }`}
                 >
                   <span
                     className="w-10 h-10 rounded-xl bg-white/5 flex items-center justify-center text-xl shrink-0"
@@ -228,32 +308,44 @@ export default function PredictionBuilder({
                     {pred.emoji}
                   </span>
                   <div className="flex-1 min-w-0">
-                    <p className="text-sm sm:text-base font-medium text-white leading-snug">
+                    <p
+                      className={`text-sm sm:text-base font-medium leading-snug ${
+                        vetoed ? 'line-through text-slate-400' : 'text-white'
+                      }`}
+                    >
                       {pred.text}
                     </p>
                     <div className="flex flex-wrap items-center gap-2 mt-2">
                       <span className="text-[11px] font-mono-receipt font-bold px-2 py-0.5 rounded-md bg-white/10 text-[#c8ff00]">
-                        {tierInfo.label.toUpperCase()} ({tierInfo.badge})
+                        {tierInfo.label.toUpperCase()} ({tierInfo.badge} · {tierInfo.cost}cr)
                       </span>
-                      {pred.status === 'hit' && (
-                        <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300">
-                          <CheckCircle2 size={12} /> HIT (+{earned} pts)
-                        </span>
-                      )}
-                      {pred.status === 'missed' && (
+                      {vetoed ? (
                         <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-md bg-rose-500/20 text-rose-300">
-                          <XCircle size={12} /> MISSED
+                          <Ban size={12} /> VETOED (TOO OBVIOUS · CREDITS REFUNDED)
                         </span>
-                      )}
-                      {pred.status === 'pending' && (
-                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-md bg-white/5 text-slate-400">
-                          <Clock size={12} /> PENDING
-                        </span>
-                      )}
-                      {pred.loneWolf && (
-                        <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-300">
-                          <Flame size={12} /> LONE WOLF +2
-                        </span>
+                      ) : (
+                        <>
+                          {pred.status === 'hit' && (
+                            <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300">
+                              <CheckCircle2 size={12} /> HIT (+{earned} pts)
+                            </span>
+                          )}
+                          {pred.status === 'missed' && (
+                            <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-md bg-rose-500/20 text-rose-300">
+                              <XCircle size={12} /> MISSED
+                            </span>
+                          )}
+                          {pred.status === 'pending' && (
+                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-md bg-white/5 text-slate-400">
+                              <Clock size={12} /> PENDING
+                            </span>
+                          )}
+                          {pred.loneWolf && (
+                            <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-300">
+                              <Flame size={12} /> LONE WOLF +2
+                            </span>
+                          )}
+                        </>
                       )}
                     </div>
                   </div>

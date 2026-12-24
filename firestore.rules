@@ -39,6 +39,7 @@ rules_version = '2';
 //      - tier: string (required, 'safe' | 'bold' | 'wildcard') - Confidence tier
 //      - status: string (required, 'pending' | 'hit' | 'missed') - Resolution status
 //      - loneWolf: bool (required) - Lone wolf bonus flag
+//      - vetoUids: list<string> (optional, 0-50 items, empty on create) - UIDs of league members who voted "Too Obvious"
 //      - createdAt: timestamp (required, immutable) - Creation timestamp
 //      - updatedAt: timestamp (required) - Last update timestamp
 //
@@ -148,7 +149,7 @@ service cloud.firestore {
     }
 
     function isValidPrediction(data) {
-      return hasOnlyAllowedFields(['uid', 'authorName', 'text', 'category', 'emoji', 'tier', 'status', 'loneWolf', 'createdAt', 'updatedAt']) &&
+      return hasOnlyAllowedFields(['uid', 'authorName', 'text', 'category', 'emoji', 'tier', 'status', 'loneWolf', 'vetoUids', 'createdAt', 'updatedAt']) &&
              hasRequiredFields(['uid', 'authorName', 'text', 'category', 'emoji', 'tier', 'status', 'loneWolf', 'createdAt', 'updatedAt']) &&
              isValidString(data.uid, 1, 128) &&
              isValidString(data.authorName, 1, 40) &&
@@ -158,8 +159,27 @@ service cloud.firestore {
              data.tier in ['safe', 'bold', 'wildcard'] &&
              data.status in ['pending', 'hit', 'missed'] &&
              data.loneWolf is bool &&
+             (!('vetoUids' in data) || (data.vetoUids is list && data.vetoUids.size() <= 50)) &&
              data.createdAt is timestamp &&
              data.updatedAt is timestamp;
+    }
+
+    function isValidVetoUpdate(leagueId) {
+      let oldVetoes = ('vetoUids' in resource.data && resource.data.vetoUids is list) ? resource.data.vetoUids : [];
+      let newVetoes = ('vetoUids' in request.resource.data && request.resource.data.vetoUids is list) ? request.resource.data.vetoUids : [];
+      let isAddingSelf = !(request.auth.uid in oldVetoes) &&
+                         (request.auth.uid in newVetoes) &&
+                         newVetoes.size() == oldVetoes.size() + 1 &&
+                         newVetoes.hasAll(oldVetoes);
+      let isRemovingSelf = (request.auth.uid in oldVetoes) &&
+                           !(request.auth.uid in newVetoes) &&
+                           newVetoes.size() == oldVetoes.size() - 1 &&
+                           oldVetoes.hasAll(newVetoes);
+      return isLeagueMember(leagueId) &&
+             request.auth.uid != resource.data.uid &&
+             request.resource.data.diff(resource.data).affectedKeys().hasOnly(['vetoUids', 'updatedAt']) &&
+             ('vetoUids' in request.resource.data) &&
+             (isAddingSelf || isRemovingSelf);
     }
 
     // ===============================================================
@@ -219,15 +239,17 @@ service cloud.firestore {
         // Only league members can read predictions in the league.
         allow read: if isLeagueMember(leagueId);
 
-        // League members can create their own predictions starting as 'pending' and loneWolf == false.
+        // League members can create their own predictions starting as 'pending', loneWolf == false, and empty vetoUids.
         allow create: if isLeagueMember(leagueId) &&
                          isValidPrediction(request.resource.data) &&
                          request.resource.data.uid == request.auth.uid &&
                          request.resource.data.status == 'pending' &&
-                         request.resource.data.loneWolf == false;
+                         request.resource.data.loneWolf == false &&
+                         (!('vetoUids' in request.resource.data) || request.resource.data.vetoUids.size() == 0);
 
         // Author can edit prediction content + status/loneWolf/updatedAt.
         // League host can update status, loneWolf, and updatedAt.
+        // Non-author league members can toggle their own UID in vetoUids + updatedAt.
         allow update: if isValidPrediction(request.resource.data) &&
                          areImmutableFieldsUnchanged(['uid', 'createdAt']) &&
                          (
@@ -235,7 +257,8 @@ service cloud.firestore {
                             isLeagueMember(leagueId) &&
                             request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text', 'category', 'emoji', 'tier', 'status', 'loneWolf', 'updatedAt'])) ||
                            (isLeagueHost(leagueId) &&
-                            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'loneWolf', 'updatedAt']))
+                            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'loneWolf', 'updatedAt'])) ||
+                           isValidVetoUpdate(leagueId)
                          );
 
         // Author (if still a league member) or league host can delete a prediction.
