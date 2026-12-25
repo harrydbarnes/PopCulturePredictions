@@ -110,11 +110,125 @@ dialog.modern-dialog::backdrop {
     transition-duration: 0.1s;
   }
 
+  .site-header,
+  .floating-budget-pill,
+  .budget-bar-fill,
+  .budget-bar-preview {
+    transition-duration: 0.01ms !important;
+  }
+
+  .budget-bar-preview,
+  .budget-number-pop,
+  .toast-pill {
+    animation: none !important;
+  }
+
   ::view-transition-group(*),
   ::view-transition-old(*),
   ::view-transition-new(*) {
     animation: none !important;
   }
+}
+
+/* Scroll-hiding header on mobile (Modern Web Guidance: content-first-noise-reduction) */
+.site-header {
+  transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+@media (max-width: 639px) {
+  .site-header.is-hidden:not(:focus-within) {
+    transform: translateY(-100%);
+  }
+}
+
+/* Floating bottom credit budget pill */
+.floating-budget-pill {
+  transform: translate3d(-50%, 140%, 0) scale(0.96);
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    transform 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.22s ease-out,
+    visibility 0.32s;
+  will-change: transform, opacity;
+}
+
+.floating-budget-pill.is-visible {
+  transform: translate3d(-50%, 0, 0) scale(1);
+  opacity: 1;
+  visibility: visible;
+  transition:
+    transform 0.36s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.22s ease-out,
+    visibility 0s;
+}
+
+/* Animated budget bars with live pending-tier preview slice */
+@keyframes budget-preview-pulse {
+  0%, 100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 0.85;
+  }
+}
+
+.budget-bar-fill {
+  transition: width 0.38s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.25s ease;
+}
+
+.budget-bar-preview {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgba(200, 255, 0, 0.72),
+    rgba(200, 255, 0, 0.72) 4px,
+    rgba(200, 255, 0, 0.26) 4px,
+    rgba(200, 255, 0, 0.26) 8px
+  );
+  animation: budget-preview-pulse 1.5s ease-in-out infinite;
+  transition: left 0.38s cubic-bezier(0.22, 1, 0.36, 1), width 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.budget-bar-preview.is-max {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgba(251, 113, 133, 0.9),
+    rgba(251, 113, 133, 0.9) 4px,
+    rgba(251, 113, 133, 0.38) 4px,
+    rgba(251, 113, 133, 0.38) 8px
+  );
+}
+
+@keyframes budget-number-pop {
+  0% {
+    transform: translateY(3px) scale(0.95);
+    opacity: 0.6;
+  }
+  100% {
+    transform: translateY(0) scale(1);
+    opacity: 1;
+  }
+}
+
+.budget-number-pop {
+  display: inline-block;
+  animation: budget-number-pop 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes toast-in {
+  0% {
+    transform: translate3d(-50%, 14px, 0) scale(0.96);
+    opacity: 0;
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0) scale(1);
+    opacity: 1;
+  }
+}
+
+.toast-pill {
+  animation: toast-in 0.26s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 /* Serrated receipt paper edges */
@@ -145,9 +259,14 @@ dialog.modern-dialog::backdrop {
 }
 
 /* State-based styling via :has() */
+.tier-option {
+  transition: border-color 0.2s ease, background-color 0.2s ease, transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
+}
+
 .tier-option:has(input:checked) {
   border-color: var(--accent-acid);
   background-color: rgba(200, 255, 0, 0.1);
+  transform: translateY(-1px);
 }
 
 /* Clean horizontal chip scrolling without heavy native scrollbars */

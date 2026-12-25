@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Plus, Sparkles, Trash2, CheckCircle2, XCircle, Clock, Flame, Ban, Pencil, Check, X, Lock } from 'lucide-react';
 import {
   CATEGORIES,
@@ -40,13 +40,72 @@ export default function PredictionBuilder({
   const [editingId, setEditingId] = useState(null);
   const [editText, setEditText] = useState('');
   const [savingEdit, setSavingEdit] = useState(false);
+  const [budgetOutOfView, setBudgetOutOfView] = useState(false);
+  const [composerInView, setComposerInView] = useState(true);
+
+  const budgetCardRef = useRef(null);
+  const composerRef = useRef(null);
 
   const myPredictions = predictions.filter((p) => p.uid === currentUser.uid);
   const selectedCategory = getCategoryById(categoryId);
   const usedCredits = getUsedCredits(predictions, currentUser.uid, memberCount);
   const remainingCredits = Math.max(0, MAX_SLIP_CREDITS - usedCredits);
-  const selectedTierCost = CONFIDENCE_TIERS[tier]?.cost || 1;
+  const selectedTier = CONFIDENCE_TIERS[tier] || CONFIDENCE_TIERS.safe;
+  const selectedTierCost = selectedTier.cost || 1;
   const canAffordSelectedTier = remainingCredits >= selectedTierCost;
+  const showPreview = !isLocked && canAffordSelectedTier && remainingCredits > 0;
+  const afterSubmitCredits = Math.max(0, remainingCredits - selectedTierCost);
+  const usedPercent = Math.min(100, (usedCredits / MAX_SLIP_CREDITS) * 100);
+  const previewPercent = showPreview
+    ? Math.min(100 - usedPercent, (selectedTierCost / MAX_SLIP_CREDITS) * 100)
+    : 0;
+  const hitsZero = showPreview && afterSubmitCredits === 0;
+  const showFloatingBudget = !isLocked && budgetOutOfView && composerInView;
+
+  // Auto-step-down to highest affordable tier if remaining credits drop below current selection
+  useEffect(() => {
+    if (remainingCredits <= 0) return;
+    const currentCost = CONFIDENCE_TIERS[tier]?.cost || 1;
+    if (remainingCredits < currentCost) {
+      const fallback = Object.values(CONFIDENCE_TIERS)
+        .filter((t) => t.cost <= remainingCredits)
+        .sort((a, b) => b.cost - a.cost)[0];
+      if (fallback) {
+        setTier(fallback.id);
+      }
+    }
+  }, [remainingCredits, tier]);
+
+  // Show compact floating bottom pill only when top Slip Budget card scrolls out of view while still in composer
+  useEffect(() => {
+    const budgetEl = budgetCardRef.current;
+    const composerEl = composerRef.current;
+    if (!budgetEl || !composerEl || typeof IntersectionObserver === 'undefined') {
+      return undefined;
+    }
+
+    const budgetObserver = new IntersectionObserver(
+      ([entry]) => {
+        setBudgetOutOfView(!entry.isIntersecting && entry.boundingClientRect.top < 24);
+      },
+      { threshold: 0 }
+    );
+
+    const composerObserver = new IntersectionObserver(
+      ([entry]) => {
+        setComposerInView(entry.isIntersecting);
+      },
+      { threshold: 0, rootMargin: '0px 0px -100px 0px' }
+    );
+
+    budgetObserver.observe(budgetEl);
+    composerObserver.observe(composerEl);
+
+    return () => {
+      budgetObserver.disconnect();
+      composerObserver.disconnect();
+    };
+  }, []);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -131,7 +190,7 @@ export default function PredictionBuilder({
       <AttenboroughShameModal stepIndex={shameStep} onNext={handleShameNext} />
 
       {/* Left: Composer */}
-      <section className="lg:col-span-5 squircle bg-[#12121d] border border-white/10 p-6 shadow-xl">
+      <section ref={composerRef} className="lg:col-span-5 squircle bg-[#12121d] border border-white/10 p-6 shadow-xl">
         <div className="flex items-center justify-between mb-4">
           <div>
             <span className="text-xs font-mono-receipt uppercase tracking-widest text-[#c8ff00]">
@@ -147,21 +206,50 @@ export default function PredictionBuilder({
         </div>
 
         {/* Credits Budget Bar */}
-        <div className="mb-5 p-3.5 rounded-xl bg-black/35 border border-white/10">
-          <div className="flex items-center justify-between text-xs font-mono-receipt mb-2">
+        <div ref={budgetCardRef} className="mb-5 p-3.5 rounded-xl bg-black/35 border border-white/10">
+          <div className="flex items-center justify-between gap-2 text-xs font-mono-receipt mb-2">
             <span className="uppercase tracking-wider text-slate-400">Slip Budget</span>
-            <span className={remainingCredits === 0 ? 'text-rose-400 font-bold' : 'text-[#c8ff00] font-bold'}>
-              {remainingCredits} / {MAX_SLIP_CREDITS} credits left
+            <span
+              key={`${tier}-${remainingCredits}-${isLocked}`}
+              className={`budget-number-pop tabular-nums font-bold ${
+                remainingCredits === 0 || hitsZero ? 'text-rose-400' : 'text-[#c8ff00]'
+              }`}
+            >
+              {showPreview ? (
+                <>
+                  {remainingCredits} → {afterSubmitCredits} / {MAX_SLIP_CREDITS} left
+                </>
+              ) : (
+                <>
+                  {remainingCredits} / {MAX_SLIP_CREDITS} credits left
+                </>
+              )}
             </span>
           </div>
-          <div className="h-2 w-full rounded-full bg-white/10 overflow-hidden">
+          <div className="relative h-2 w-full rounded-full bg-white/10 overflow-hidden">
             <div
-              className="h-full rounded-full bg-[#c8ff00] transition-all duration-300"
-              style={{ width: `${Math.min(100, (usedCredits / MAX_SLIP_CREDITS) * 100)}%` }}
+              className={`budget-bar-fill absolute inset-y-0 left-0 rounded-full ${
+                remainingCredits === 0 ? 'bg-rose-400' : 'bg-[#c8ff00]'
+              }`}
+              style={{ width: `${usedPercent}%` }}
             />
+            {showPreview && (
+              <div
+                className={`budget-bar-preview absolute inset-y-0 rounded-r-full ${
+                  hitsZero ? 'is-max' : ''
+                }`}
+                style={{ left: `${usedPercent}%`, width: `${previewPercent}%` }}
+              />
+            )}
           </div>
           <p className="text-[11px] text-slate-400 mt-2">
-            Higher confidence earns more points, but costs more credits (fewer total picks).
+            {isLocked
+              ? 'Slips are locked for 2027.'
+              : remainingCredits === 0
+              ? 'Slip full! Delete a pick to free up credits.'
+              : hitsZero
+              ? `${selectedTier.label} (−${selectedTierCost}cr) uses your last ${selectedTierCost === 1 ? 'credit' : 'credits'}.`
+              : `${selectedTier.label} (−${selectedTierCost}cr) selected · Higher confidence = fewer total picks.`}
           </p>
         </div>
 
@@ -225,16 +313,33 @@ export default function PredictionBuilder({
 
           {/* Confidence Tier */}
           <div>
-            <span className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">
-              3. Confidence Tier (Points if it comes true)
-            </span>
+            <div className="flex items-center justify-between gap-2 mb-1">
+              <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                3. Confidence Tier
+              </span>
+              <span
+                key={`chip-${tier}-${remainingCredits}`}
+                className={`budget-number-pop text-[11px] font-mono-receipt font-bold px-2 py-0.5 rounded-full border tabular-nums ${
+                  remainingCredits === 0 || hitsZero
+                    ? 'bg-rose-500/15 border-rose-500/35 text-rose-300'
+                    : 'bg-[#c8ff00]/10 border-[#c8ff00]/30 text-[#c8ff00]'
+                }`}
+              >
+                {showPreview
+                  ? `${remainingCredits} → ${afterSubmitCredits} left`
+                  : `${remainingCredits} / ${MAX_SLIP_CREDITS} left`}
+              </span>
+            </div>
+            <p className="text-[11px] text-slate-500 mb-2">
+              Points shown are awarded if your call comes true.
+            </p>
             <div className="grid grid-cols-3 gap-2">
               {Object.values(CONFIDENCE_TIERS).map((t) => {
                 const affordable = remainingCredits >= t.cost;
                 return (
                   <label
                     key={t.id}
-                    className={`tier-option rounded-xl border border-white/10 bg-white/[0.03] p-3 flex flex-col items-center text-center transition-colors ${
+                    className={`tier-option rounded-xl border border-white/10 bg-white/[0.03] p-3 flex flex-col items-center text-center ${
                       affordable ? 'cursor-pointer hover:bg-white/[0.06]' : 'opacity-40 cursor-not-allowed'
                     }`}
                   >
@@ -260,7 +365,7 @@ export default function PredictionBuilder({
               <p className="text-xs text-rose-400 mt-2">
                 {remainingCredits === 0
                   ? 'You have used all 12 credits! Delete a pick to free up space.'
-                  : `Not enough credits for ${CONFIDENCE_TIERS[tier]?.label}. Choose a lower tier or remove a pick.`}
+                  : `Not enough credits for ${selectedTier.label}. Choose a lower tier or remove a pick.`}
               </p>
             )}
           </div>
@@ -268,21 +373,75 @@ export default function PredictionBuilder({
           <button
             type="submit"
             disabled={!text.trim() || submitting || !canAffordSelectedTier || isLocked}
-            className="w-full py-3.5 px-5 rounded-xl bg-[#c8ff00] hover:bg-[#d8ff4d] disabled:opacity-40 text-black font-display font-extrabold text-base flex items-center justify-center gap-2 transition-transform active:scale-[0.99]"
+            className="w-full py-3.5 px-3 sm:px-4 rounded-xl bg-[#c8ff00] hover:bg-[#d8ff4d] disabled:opacity-40 text-black font-display font-extrabold text-[13px] sm:text-base flex items-center justify-center gap-1.5 whitespace-nowrap transition-all active:scale-[0.99]"
           >
             {isLocked ? (
               <>
                 <Lock size={17} strokeWidth={2.5} />
                 2027 Slip Locked
               </>
+            ) : remainingCredits === 0 ? (
+              'No Credits Left'
             ) : (
               <>
-                <Plus size={18} strokeWidth={3} />
-                Add to My 2027 Receipt
+                <Plus size={17} strokeWidth={3} className="shrink-0" />
+                <span className="tabular-nums">
+                  Add Pick · −{selectedTierCost}cr ({afterSubmitCredits} left)
+                </span>
               </>
             )}
           </button>
         </form>
+
+        {/* Floating Bottom Credit Pill (visible when top Slip Budget card scrolls off screen) */}
+        <div
+          role="status"
+          aria-live="polite"
+          aria-hidden={!showFloatingBudget}
+          className={`floating-budget-pill ${
+            showFloatingBudget ? 'is-visible' : ''
+          } fixed left-1/2 bottom-[max(1rem,env(safe-area-inset-bottom))] z-30 pointer-events-none w-[calc(100%-2rem)] max-w-[390px] rounded-2xl bg-[#12121d]/95 backdrop-blur-xl border ${
+            remainingCredits === 0 || hitsZero ? 'border-rose-500/45' : 'border-[#c8ff00]/35'
+          } px-4 py-2.5 shadow-[0_14px_40px_rgba(0,0,0,0.65)]`}
+        >
+          <div className="flex items-center justify-between gap-2 text-xs font-mono-receipt mb-1.5">
+            <span className="text-slate-300 font-semibold truncate">
+              {remainingCredits === 0 ? (
+                'Slip full'
+              ) : (
+                <>
+                  {selectedTier.label} <span className="text-slate-400">· −{selectedTierCost}cr</span>
+                </>
+              )}
+            </span>
+            <span
+              key={`float-${tier}-${remainingCredits}`}
+              className={`budget-number-pop tabular-nums font-extrabold shrink-0 ${
+                remainingCredits === 0 || hitsZero ? 'text-rose-400' : 'text-[#c8ff00]'
+              }`}
+            >
+              {showPreview
+                ? `${remainingCredits} → ${afterSubmitCredits} left`
+                : `${remainingCredits} / ${MAX_SLIP_CREDITS} left`}
+            </span>
+          </div>
+          <div className="relative h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
+            <div
+              className={`budget-bar-fill absolute inset-y-0 left-0 rounded-full ${
+                remainingCredits === 0 ? 'bg-rose-400' : 'bg-[#c8ff00]'
+              }`}
+              style={{ width: `${usedPercent}%` }}
+            />
+            {showPreview && (
+              <div
+                className={`budget-bar-preview absolute inset-y-0 rounded-r-full ${
+                  hitsZero ? 'is-max' : ''
+                }`}
+                style={{ left: `${usedPercent}%`, width: `${previewPercent}%` }}
+              />
+            )}
+          </div>
+        </div>
 
         {/* Quick Inspiration */}
         <div className="mt-6 pt-5 border-t border-white/10">

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Sparkles,
   Trophy,
@@ -58,10 +58,40 @@ export default function App() {
   const [recoveryCode, setRecoveryCode] = useState(() => getSavedRecoveryCode());
   const [copiedRecovery, setCopiedRecovery] = useState(false);
   const [countdown, setCountdown] = useState(() => get2027Countdown());
+  const [headerHidden, setHeaderHidden] = useState(false);
+  const headerRef = useRef(null);
 
   useEffect(() => {
     const timer = setInterval(() => setCountdown(get2027Countdown()), 60000);
     return () => clearInterval(timer);
+  }, []);
+
+  // Hide mobile header smoothly on scroll down; reveal on scroll up or near top
+  useEffect(() => {
+    let lastY = Math.max(0, window.scrollY || 0);
+    let ticking = false;
+
+    const handleScroll = () => {
+      if (ticking) return;
+      ticking = true;
+      requestAnimationFrame(() => {
+        const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+        const y = Math.max(0, Math.min(window.scrollY || 0, maxScroll));
+        const headerHeight = headerRef.current?.offsetHeight || 120;
+
+        if (y <= headerHeight) {
+          setHeaderHidden(false);
+          lastY = y;
+        } else if (Math.abs(y - lastY) >= 8) {
+          setHeaderHidden(y > lastY);
+          lastY = y;
+        }
+        ticking = false;
+      });
+    };
+
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    return () => window.removeEventListener('scroll', handleScroll);
   }, []);
 
   // Dialogs & Toast
@@ -200,6 +230,7 @@ export default function App() {
 
   const switchTab = (nextTab) => {
     if (nextTab === activeTab) return;
+    setHeaderHidden(false);
     window.scrollTo({ top: 0, behavior: 'instant' });
     startViewTransitionSafe(() => setActiveTab(nextTab), '#view-heading');
   };
@@ -567,7 +598,12 @@ export default function App() {
   return (
     <div className="min-h-dvh flex flex-col">
       {/* Top Navigation */}
-      <header className="sticky top-0 z-30 backdrop-blur-xl bg-[#09090f]/80 border-b border-white/10">
+      <header
+        ref={headerRef}
+        className={`site-header ${
+          headerHidden ? 'is-hidden' : ''
+        } sticky top-0 z-30 backdrop-blur-xl bg-[#09090f]/80 border-b border-white/10`}
+      >
         <div className="max-w-6xl mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <img
@@ -591,39 +627,39 @@ export default function App() {
               type="button"
               onClick={() => switchTab('picks')}
               aria-current={activeTab === 'picks' ? 'page' : undefined}
-              className={`flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 min-h-[40px] px-4 py-1.5 rounded-full text-xs sm:text-sm font-bold transition-colors ${
+              className={`flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 whitespace-nowrap min-h-[40px] px-2.5 sm:px-4 py-1.5 rounded-full text-xs sm:text-sm font-bold transition-colors ${
                 activeTab === 'picks'
                   ? 'bg-[#c8ff00] text-black'
                   : 'text-slate-300 hover:text-white'
               }`}
             >
-              <ListChecks size={15} />
+              <ListChecks size={15} className="shrink-0" />
               My Picks
             </button>
             <button
               type="button"
               onClick={() => switchTab('league')}
               aria-current={activeTab === 'league' ? 'page' : undefined}
-              className={`flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 min-h-[40px] px-4 py-1.5 rounded-full text-xs sm:text-sm font-bold transition-colors ${
+              className={`flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 whitespace-nowrap min-h-[40px] px-2.5 sm:px-4 py-1.5 rounded-full text-xs sm:text-sm font-bold transition-colors ${
                 activeTab === 'league'
                   ? 'bg-[#c8ff00] text-black'
                   : 'text-slate-300 hover:text-white'
               }`}
             >
-              <Trophy size={15} />
+              <Trophy size={15} className="shrink-0" />
               Leagues
             </button>
             <button
               type="button"
               onClick={() => switchTab('receipt')}
               aria-current={activeTab === 'receipt' ? 'page' : undefined}
-              className={`flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 min-h-[40px] px-4 py-1.5 rounded-full text-xs sm:text-sm font-bold transition-colors ${
+              className={`flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 whitespace-nowrap min-h-[40px] px-2.5 sm:px-4 py-1.5 rounded-full text-xs sm:text-sm font-bold transition-colors ${
                 activeTab === 'receipt'
                   ? 'bg-[#c8ff00] text-black'
                   : 'text-slate-300 hover:text-white'
               }`}
             >
-              <Receipt size={15} />
+              <Receipt size={15} className="shrink-0" />
               Share Card
             </button>
           </nav>
@@ -644,7 +680,7 @@ export default function App() {
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">
+      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 pt-6 pb-24 sm:pt-8 sm:pb-12">
         {/* 2027 Lock Countdown Banner */}
         <div
           className={`mb-5 px-4 py-2.5 rounded-2xl border flex flex-wrap items-center justify-between gap-2 text-xs font-mono-receipt ${
@@ -1017,7 +1053,7 @@ export default function App() {
         <div
           role="status"
           aria-live="polite"
-          className={`fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-full text-xs sm:text-sm font-bold shadow-2xl border backdrop-blur-md ${
+          className={`toast-pill fixed bottom-[max(5.25rem,calc(env(safe-area-inset-bottom)+4.75rem))] left-1/2 -translate-x-1/2 z-50 w-max max-w-[calc(100vw-2rem)] text-center px-4 py-2.5 rounded-full text-xs sm:text-sm font-bold shadow-2xl border backdrop-blur-md ${
             toast.tone === 'error'
               ? 'bg-rose-950/95 border-rose-500/50 text-rose-100'
               : 'bg-[#12121d]/95 border-[#c8ff00]/50 text-white'
