@@ -43,6 +43,23 @@ rules_version = '2';
 //      - createdAt: timestamp (required, immutable) - Creation timestamp
 //      - updatedAt: timestamp (required) - Last update timestamp
 //
+// 4. Collection: recoveryCodes/{code}
+//    Document ID: high-entropy recovery code string (8-20 chars)
+//    Fields:
+//      - ownerUid: string (required, 1-128 chars) - Current owner Auth UID
+//      - displayName: string (required, 1-40 chars) - Player display name
+//      - avatarEmoji: string (required, 1-8 chars) - Player avatar emoji
+//      - leagueIds: list<string> (required, 0-50 items) - League IDs for restoration
+//      - createdAt: timestamp (required, immutable) - Creation timestamp
+//      - updatedAt: timestamp (required) - Last update timestamp
+//
+// 5. Collection: recoveryClaims/{oldUid}
+//    Document ID: previous Firebase Auth UID being recovered
+//    Fields:
+//      - newUid: string (required, 1-128 chars, == request.auth.uid) - Recovering device Auth UID
+//      - code: string (required, 8-20 chars) - Matching recoveryCodes document ID
+//      - createdAt: timestamp (required) - Claim creation timestamp
+//
 // ===============================================================
 
 service cloud.firestore {
@@ -105,9 +122,36 @@ service cloud.firestore {
              request.auth.uid in getLeague(leagueId).memberUids;
     }
 
+    function isRecoveredOwner(oldUid) {
+      return isAuthenticated() &&
+             exists(/databases/$(database)/documents/recoveryClaims/$(oldUid)) &&
+             get(/databases/$(database)/documents/recoveryClaims/$(oldUid)).data.newUid == request.auth.uid;
+    }
+
     // ===============================================================
     // Domain Validators (Used in BOTH create and update)
     // ===============================================================
+
+    function isValidRecoveryCode(data) {
+      return hasOnlyAllowedFields(['ownerUid', 'displayName', 'avatarEmoji', 'leagueIds', 'createdAt', 'updatedAt']) &&
+             hasRequiredFields(['ownerUid', 'displayName', 'avatarEmoji', 'leagueIds', 'createdAt', 'updatedAt']) &&
+             isValidString(data.ownerUid, 1, 128) &&
+             isValidString(data.displayName, 1, 40) &&
+             isValidString(data.avatarEmoji, 1, 8) &&
+             data.leagueIds is list &&
+             data.leagueIds.size() <= 50 &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidRecoveryClaim(data) {
+      return hasOnlyAllowedFields(['newUid', 'code', 'createdAt']) &&
+             hasRequiredFields(['newUid', 'code', 'createdAt']) &&
+             isValidString(data.newUid, 1, 128) &&
+             data.newUid == request.auth.uid &&
+             isValidString(data.code, 8, 20) &&
+             data.createdAt is timestamp;
+    }
 
     function isValidLeague(data) {
       return hasOnlyAllowedFields(['name', 'code', 'createdBy', 'createdAt', 'lockDate', 'memberUids']) &&
@@ -133,6 +177,15 @@ service cloud.firestore {
              request.auth.uid in request.resource.data.memberUids &&
              request.resource.data.memberUids.size() == resource.data.memberUids.size() + 1 &&
              request.resource.data.memberUids.hasAll(resource.data.memberUids);
+    }
+
+    function isRecoveredHostLeagueUpdate() {
+      return isRecoveredOwner(resource.data.createdBy) &&
+             request.resource.data.diff(resource.data).affectedKeys().hasOnly(['createdBy', 'memberUids']) &&
+             request.resource.data.createdBy == request.auth.uid &&
+             request.auth.uid in request.resource.data.memberUids &&
+             request.resource.data.memberUids.size() <= resource.data.memberUids.size() + 1 &&
+             request.resource.data.memberUids.hasAll(resource.data.memberUids.removeAll([resource.data.createdBy]));
     }
 
     function isValidMember(data, uid) {
@@ -186,6 +239,55 @@ service cloud.firestore {
     // Collection Rules
     // ===============================================================
 
+    match /recoveryCodes/{code} {
+      // Authenticated users who know the exact high-entropy recovery code can look it up.
+      allow get: if isAuthenticated();
+
+      // Strictly prevent enumeration of recovery codes.
+      allow list: if false;
+
+      // Authenticated users can create a recovery code bound to their own UID.
+      allow create: if isAuthenticated() &&
+                       isValidString(code, 8, 20) &&
+                       isValidRecoveryCode(request.resource.data) &&
+                       request.resource.data.ownerUid == request.auth.uid;
+
+      // Current owner can update profile/leagueIds (without changing ownerUid),
+      // OR a verified recovering device can transfer ownerUid to itself.
+      allow update: if isAuthenticated() &&
+                       isValidRecoveryCode(request.resource.data) &&
+                       areImmutableFieldsUnchanged(['createdAt']) &&
+                       (
+                         (resource.data.ownerUid == request.auth.uid &&
+                          areImmutableFieldsUnchanged(['ownerUid'])) ||
+                         (request.resource.data.ownerUid == request.auth.uid &&
+                          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ownerUid', 'updatedAt']) &&
+                          isRecoveredOwner(resource.data.ownerUid))
+                       );
+
+      // Recovery codes cannot be deleted from clients.
+      allow delete: if false;
+    }
+
+    match /recoveryClaims/{oldUid} {
+      // Only the recovering device that created the claim can read it.
+      allow get: if isAuthenticated() && resource.data.newUid == request.auth.uid;
+
+      // Strictly prevent enumeration of recovery claims.
+      allow list: if false;
+
+      // Recovering device can create/update a claim for oldUid only by proving knowledge
+      // of a valid recoveryCodes/{code} document currently owned by oldUid.
+      allow create, update: if isAuthenticated() &&
+                               isValidRecoveryClaim(request.resource.data) &&
+                               exists(/databases/$(database)/documents/recoveryCodes/$(request.resource.data.code)) &&
+                               get(/databases/$(database)/documents/recoveryCodes/$(request.resource.data.code)).data.ownerUid == oldUid &&
+                               oldUid != request.auth.uid;
+
+      // Recovering device can delete its claim after migration completes.
+      allow delete: if isAuthenticated() && resource.data.newUid == request.auth.uid;
+    }
+
     match /leagues/{leagueId} {
       // Any authenticated user can read leagues to look up by invite code and join.
       // League documents contain no PII.
@@ -198,11 +300,16 @@ service cloud.firestore {
                        request.resource.data.memberUids.size() == 1 &&
                        request.auth.uid in request.resource.data.memberUids;
 
-      // Host can update name/lockDate, or an authenticated user can join by adding only their own UID.
+      // Host can update name/lockDate, an authenticated user can join by adding only their own UID,
+      // or a verified recovered host can transfer createdBy to their new UID and join memberUids.
       allow update: if isAuthenticated() &&
                        isValidLeague(request.resource.data) &&
-                       areImmutableFieldsUnchanged(['createdBy', 'code', 'createdAt']) &&
-                       (isHostLeagueUpdate() || isSelfJoinLeagueUpdate());
+                       areImmutableFieldsUnchanged(['code', 'createdAt']) &&
+                       (
+                         (areImmutableFieldsUnchanged(['createdBy']) &&
+                          (isHostLeagueUpdate() || isSelfJoinLeagueUpdate())) ||
+                         isRecoveredHostLeagueUpdate()
+                       );
 
       // Only the league creator/host can delete the league.
       allow delete: if isAuthenticated() &&
@@ -212,8 +319,8 @@ service cloud.firestore {
       // Members Subcollection
       // -------------------------------------------------------------
       match /members/{uid} {
-        // League members (or the member themselves) can read member profiles.
-        allow read: if isOwner(uid) || isLeagueMember(leagueId);
+        // League members, the member themselves, or a verified recovered owner can read member profiles.
+        allow read: if isOwner(uid) || isLeagueMember(leagueId) || isRecoveredOwner(uid);
 
         // Users can create their own member doc; only the league host can assign 'host' role.
         allow create: if isOwner(uid) &&
@@ -228,8 +335,8 @@ service cloud.firestore {
                          areImmutableFieldsUnchanged(['uid', 'joinedAt']) &&
                          (request.resource.data.role == resource.data.role || isLeagueHost(leagueId));
 
-        // Member themselves or the league host can remove the member doc.
-        allow delete: if isOwner(uid) || isLeagueHost(leagueId);
+        // Member themselves, the league host, or a verified recovered owner can remove the member doc.
+        allow delete: if isOwner(uid) || isLeagueHost(leagueId) || isRecoveredOwner(uid);
       }
 
       // -------------------------------------------------------------
@@ -250,15 +357,23 @@ service cloud.firestore {
         // Author can edit prediction content + status/loneWolf/updatedAt.
         // League host can update status, loneWolf, and updatedAt.
         // Non-author league members can toggle their own UID in vetoUids + updatedAt.
+        // Verified recovered owner (who is a league member) can migrate uid in-place + updatedAt.
         allow update: if isValidPrediction(request.resource.data) &&
-                         areImmutableFieldsUnchanged(['uid', 'createdAt']) &&
+                         areImmutableFieldsUnchanged(['createdAt']) &&
                          (
-                           (isDocOwner() &&
+                           (areImmutableFieldsUnchanged(['uid']) &&
+                            (
+                              (isDocOwner() &&
+                               isLeagueMember(leagueId) &&
+                               request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text', 'category', 'emoji', 'tier', 'status', 'loneWolf', 'updatedAt'])) ||
+                              (isLeagueHost(leagueId) &&
+                               request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'loneWolf', 'updatedAt'])) ||
+                              isValidVetoUpdate(leagueId)
+                            )) ||
+                           (isRecoveredOwner(resource.data.uid) &&
                             isLeagueMember(leagueId) &&
-                            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text', 'category', 'emoji', 'tier', 'status', 'loneWolf', 'updatedAt'])) ||
-                           (isLeagueHost(leagueId) &&
-                            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'loneWolf', 'updatedAt'])) ||
-                           isValidVetoUpdate(leagueId)
+                            request.resource.data.uid == request.auth.uid &&
+                            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['uid', 'updatedAt']))
                          );
 
         // Author (if still a league member) or league host can delete a prediction.

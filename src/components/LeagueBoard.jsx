@@ -25,6 +25,8 @@ import {
 
 export default function LeagueBoard({
   league,
+  leagues = [],
+  onSelectLeague,
   members,
   predictions,
   currentUser,
@@ -43,6 +45,12 @@ export default function LeagueBoard({
   const isHost = league?.createdBy === currentUser?.uid;
   const memberCount = members.length;
   const vetoThreshold = getVetoThreshold(memberCount);
+
+  const memberNameByUid = useMemo(() => {
+    const map = new Map();
+    members.forEach((m) => map.set(m.uid, m.displayName));
+    return map;
+  }, [members]);
 
   const rankedMembers = useMemo(() => {
     return members
@@ -102,14 +110,31 @@ export default function LeagueBoard({
     <div className="space-y-6">
       {/* League Header Banner */}
       <section className="squircle bg-gradient-to-r from-[#161627] via-[#1b142c] to-[#121a2a] border border-white/10 p-6 flex flex-wrap items-center justify-between gap-4">
-        <div>
+        <div className="min-w-0">
           <div className="flex items-center gap-2 text-xs font-mono-receipt uppercase tracking-widest text-[#c8ff00]">
             <Users size={14} />
             Active 2027 League ({members.length} Players)
           </div>
-          <h2 className="font-display text-2xl sm:text-3xl font-extrabold text-white mt-1">
-            {league?.name || '2027 League'}
-          </h2>
+          {leagues.length > 1 && onSelectLeague ? (
+            <div className="mt-1.5 flex items-center gap-2">
+              <select
+                aria-label="Switch active league"
+                value={league?.id || ''}
+                onChange={(e) => onSelectLeague(e.target.value)}
+                className="font-display text-lg sm:text-2xl font-extrabold text-white bg-black/40 border border-white/15 rounded-xl px-3 py-1.5 max-w-full focus:outline-none focus:border-[#c8ff00]"
+              >
+                {leagues.map((l) => (
+                  <option key={l.id} value={l.id} className="bg-[#12121d] text-white">
+                    {l.name} ({l.code})
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : (
+            <h2 className="font-display text-2xl sm:text-3xl font-extrabold text-white mt-1 truncate">
+              {league?.name || '2027 League'}
+            </h2>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
@@ -238,7 +263,7 @@ export default function LeagueBoard({
               aria-label="Filter by member"
               value={memberFilter}
               onChange={(e) => setMemberFilter(e.target.value)}
-              className="text-xs font-semibold px-3 py-1.5 rounded-xl bg-black/40 border border-white/15 text-slate-200 focus:outline-none focus:border-[#c8ff00]"
+              className="text-base sm:text-xs font-semibold px-3 py-1.5 rounded-xl bg-black/40 border border-white/15 text-slate-200 focus:outline-none focus:border-[#c8ff00]"
             >
               <option value="all">All Players</option>
               {members.map((m) => (
@@ -292,6 +317,7 @@ export default function LeagueBoard({
                 const hasVotedVeto = vetoUids.includes(currentUser.uid);
                 const vetoed = isPredictionVetoed(pred, memberCount);
                 const earned = getPredictionPoints(pred, memberCount);
+                const displayAuthor = memberNameByUid.get(pred.uid) || pred.authorName;
 
                 return (
                   <li
@@ -308,7 +334,7 @@ export default function LeagueBoard({
                       </span>
                       <div className="flex-1 min-w-0">
                         <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400 mb-1">
-                          <span className="font-bold text-white">{pred.authorName}</span>
+                          <span className="font-bold text-white">{displayAuthor}</span>
                           <span>·</span>
                           <span className="font-mono-receipt text-[#c8ff00]">
                             {tierInfo.label} ({tierInfo.badge})

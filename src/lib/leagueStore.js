@@ -5,6 +5,7 @@ import {
   setDoc,
   updateDoc,
   deleteDoc,
+  getDoc,
   getDocs,
   onSnapshot,
   query,
@@ -14,7 +15,7 @@ import {
   serverTimestamp,
 } from 'firebase/firestore';
 import { db, ensureSignedIn, isFirebaseConfigured } from './firebase';
-import { generateLeagueCode, isBefore2027Lock } from './scoring';
+import { generateLeagueCode, generateRecoveryCode, isBefore2027Lock } from './scoring';
 
 const LOCAL_STORAGE_KEY = 'popculture_2027_state_v1';
 
@@ -298,4 +299,188 @@ export async function deleteFirestorePrediction(leagueId, predictionId) {
 
 export async function updateFirestoreMember(leagueId, uid, patch) {
   return setDoc(doc(db, 'leagues', leagueId, 'members', uid), patch, { merge: true });
+}
+
+const RECOVERY_CODE_STORAGE_KEY = 'popculture_2027_recovery_code';
+
+export function getSavedRecoveryCode() {
+  try {
+    return localStorage.getItem(RECOVERY_CODE_STORAGE_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+export function setSavedRecoveryCode(code) {
+  try {
+    if (code) {
+      localStorage.setItem(RECOVERY_CODE_STORAGE_KEY, code);
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export async function ensureAndSyncRecoveryCode({ user, leagueIds = [] }) {
+  if (!isFirebaseConfigured || !db || !user?.uid || user.uid === 'loading') return '';
+
+  let code = getSavedRecoveryCode();
+  if (!code) {
+    code = generateRecoveryCode();
+    setSavedRecoveryCode(code);
+  }
+
+  const ref = doc(db, 'recoveryCodes', code);
+  const existing = await getDoc(ref);
+  const cleanLeagueIds = Array.from(new Set(leagueIds.filter(Boolean))).slice(0, 50);
+
+  if (!existing.exists()) {
+    await setDoc(ref, {
+      ownerUid: user.uid,
+      displayName: user.displayName || 'Player',
+      avatarEmoji: user.avatarEmoji || '⚡',
+      leagueIds: cleanLeagueIds,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } else if (existing.data().ownerUid === user.uid) {
+    await updateDoc(ref, {
+      displayName: user.displayName || 'Player',
+      avatarEmoji: user.avatarEmoji || '⚡',
+      leagueIds: cleanLeagueIds,
+      updatedAt: serverTimestamp(),
+    });
+  }
+
+  return code;
+}
+
+export async function restoreFromRecoveryCode({ code, currentUser }) {
+  if (!isFirebaseConfigured || !db || !currentUser?.uid || currentUser.uid === 'loading') {
+    throw new Error('Firebase is not ready yet. Please try again in a moment.');
+  }
+
+  const normalized = code.trim().toUpperCase();
+  if (!normalized || normalized.length < 8) {
+    throw new Error('Please enter a valid recovery code (e.g. POP-7K4M-9X2Q).');
+  }
+
+  const codeRef = doc(db, 'recoveryCodes', normalized);
+  const codeSnap = await getDoc(codeRef);
+  if (!codeSnap.exists()) {
+    throw new Error('No account found for that recovery code.');
+  }
+
+  const data = codeSnap.data();
+  const oldUid = data.ownerUid;
+  const restoredName = data.displayName || 'Player';
+  const restoredEmoji = data.avatarEmoji || '⚡';
+  const leagueIds = Array.isArray(data.leagueIds) ? data.leagueIds : [];
+
+  if (oldUid === currentUser.uid) {
+    localStorage.setItem('popculture_2027_display_name', restoredName);
+    localStorage.setItem('popculture_2027_avatar_emoji', restoredEmoji);
+    setSavedRecoveryCode(normalized);
+    return {
+      alreadyActive: true,
+      displayName: restoredName,
+      avatarEmoji: restoredEmoji,
+      recoveryCode: normalized,
+      restoredLeagues: leagueIds.length,
+    };
+  }
+
+  // Step 1: Create cryptographic-style recovery claim verified by Firestore rules
+  const claimRef = doc(db, 'recoveryClaims', oldUid);
+  await setDoc(claimRef, {
+    newUid: currentUser.uid,
+    code: normalized,
+    createdAt: serverTimestamp(),
+  });
+
+  let restoredLeagues = 0;
+
+  try {
+    // Step 2: Migrate each league membership, host ownership, and predictions
+    for (const leagueId of leagueIds) {
+      const leagueRef = doc(db, 'leagues', leagueId);
+      const leagueSnap = await getDoc(leagueRef);
+      if (!leagueSnap.exists()) continue;
+
+      const league = leagueSnap.data();
+      const wasHost = league.createdBy === oldUid;
+
+      if (wasHost) {
+        await updateDoc(leagueRef, {
+          createdBy: currentUser.uid,
+          memberUids: arrayUnion(currentUser.uid),
+        });
+      } else if (!(league.memberUids || []).includes(currentUser.uid)) {
+        await updateDoc(leagueRef, {
+          memberUids: arrayUnion(currentUser.uid),
+        });
+      }
+
+      const oldMemberRef = doc(db, 'leagues', leagueId, 'members', oldUid);
+      const oldMemberSnap = await getDoc(oldMemberRef);
+      const oldMember = oldMemberSnap.exists() ? oldMemberSnap.data() : null;
+
+      await setDoc(
+        doc(db, 'leagues', leagueId, 'members', currentUser.uid),
+        {
+          uid: currentUser.uid,
+          displayName: oldMember?.displayName || restoredName,
+          avatarEmoji: oldMember?.avatarEmoji || restoredEmoji,
+          role: wasHost ? 'host' : 'member',
+          joinedAt: serverTimestamp(),
+          lockedInEarly: oldMember?.lockedInEarly ?? isBefore2027Lock(),
+          receiptTheme: oldMember?.receiptTheme || 'wrapped',
+        },
+        { merge: true }
+      );
+
+      if (oldMemberSnap.exists()) {
+        await deleteDoc(oldMemberRef);
+      }
+
+      const predsQuery = query(
+        collection(db, 'leagues', leagueId, 'predictions'),
+        where('uid', '==', oldUid)
+      );
+      const predsSnap = await getDocs(predsQuery);
+      for (const predDoc of predsSnap.docs) {
+        await updateDoc(predDoc.ref, {
+          uid: currentUser.uid,
+          updatedAt: serverTimestamp(),
+        });
+      }
+
+      restoredLeagues += 1;
+    }
+
+    // Step 3: Transfer recovery code ownership to the new UID
+    await updateDoc(codeRef, {
+      ownerUid: currentUser.uid,
+      updatedAt: serverTimestamp(),
+    });
+  } finally {
+    // Clean up temporary claim
+    try {
+      await deleteDoc(claimRef);
+    } catch {
+      // Ignore cleanup error
+    }
+  }
+
+  localStorage.setItem('popculture_2027_display_name', restoredName);
+  localStorage.setItem('popculture_2027_avatar_emoji', restoredEmoji);
+  setSavedRecoveryCode(normalized);
+
+  return {
+    alreadyActive: false,
+    displayName: restoredName,
+    avatarEmoji: restoredEmoji,
+    recoveryCode: normalized,
+    restoredLeagues,
+  };
 }

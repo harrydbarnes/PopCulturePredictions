@@ -144,3 +144,23 @@ export function generateLeagueCode() {
   }
   return code;
 }
+
+export function generateRecoveryCode() {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const rand = (len) => {
+    let out = '';
+    if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+      const bytes = new Uint8Array(len);
+      crypto.getRandomValues(bytes);
+      for (let i = 0; i < len; i += 1) {
+        out += chars[bytes[i] % chars.length];
+      }
+      return out;
+    }
+    for (let i = 0; i < len; i += 1) {
+      out += chars[Math.floor(Math.random() * chars.length)];
+    }
+    return out;
+  };
+  return `POP-${rand(4)}-${rand(4)}`;
+}

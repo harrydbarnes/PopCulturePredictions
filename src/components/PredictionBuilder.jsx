@@ -176,7 +176,7 @@ export default function PredictionBuilder({
                 value={text}
                 onChange={(e) => setText(e.target.value)}
                 placeholder="What is going to happen in 2027?"
-                className="w-full pl-12 pr-4 py-3 rounded-xl bg-black/40 border border-white/15 text-white placeholder:text-slate-500 focus:outline-none focus:border-[#c8ff00] transition-colors resize-none text-sm"
+                className="w-full pl-12 pr-4 py-3 rounded-xl bg-black/40 border border-white/15 text-white placeholder:text-slate-500 focus:outline-none focus:border-[#c8ff00] transition-colors resize-none text-base sm:text-sm"
               />
             </div>
             <div className="flex justify-between text-xs text-slate-500 mt-1">

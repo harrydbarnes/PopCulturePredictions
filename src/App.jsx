@@ -1,5 +1,16 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Sparkles, Trophy, Receipt, ListChecks, User, PlusCircle, LogIn } from 'lucide-react';
+import {
+  Sparkles,
+  Trophy,
+  Receipt,
+  ListChecks,
+  User,
+  PlusCircle,
+  LogIn,
+  KeyRound,
+  Copy,
+  Check,
+} from 'lucide-react';
 import PredictionBuilder from './components/PredictionBuilder';
 import LeagueBoard from './components/LeagueBoard';
 import ReceiptShareCard from './components/ReceiptShareCard';
@@ -9,9 +20,12 @@ import {
   addFirestorePrediction,
   createFirestoreLeague,
   deleteFirestorePrediction,
+  ensureAndSyncRecoveryCode,
+  getSavedRecoveryCode,
   initFirebaseUser,
   joinFirestoreLeagueByCode,
   loadLocalState,
+  restoreFromRecoveryCode,
   saveLocalState,
   subscribeLeagueDetails,
   subscribeUserLeagues,
@@ -34,6 +48,8 @@ export default function App() {
   const [fbActiveLeagueId, setFbActiveLeagueId] = useState(null);
   const [fbMembers, setFbMembers] = useState([]);
   const [fbPredictions, setFbPredictions] = useState([]);
+  const [recoveryCode, setRecoveryCode] = useState(() => getSavedRecoveryCode());
+  const [copiedRecovery, setCopiedRecovery] = useState(false);
 
   // Dialogs & Toast
   const [createLeagueOpen, setCreateLeagueOpen] = useState(false);
@@ -41,6 +57,7 @@ export default function App() {
     Boolean(new URLSearchParams(window.location.search).get('join'))
   );
   const [profileOpen, setProfileOpen] = useState(false);
+  const [restoreOpen, setRestoreOpen] = useState(false);
   const [receiptMember, setReceiptMember] = useState(null);
   const [toast, setToast] = useState(null);
 
@@ -53,9 +70,15 @@ export default function App() {
 
   // Form states for dialogs
   const [newLeagueName, setNewLeagueName] = useState('');
+  const [leagueDisplayName, setLeagueDisplayName] = useState(() => {
+    const saved = localStorage.getItem('popculture_2027_display_name') || '';
+    return saved && saved !== 'Player' ? saved : '';
+  });
   const [joinCode, setJoinCode] = useState(
     () => new URLSearchParams(window.location.search).get('join')?.toUpperCase() || ''
   );
+  const [restoreCodeInput, setRestoreCodeInput] = useState('');
+  const [restoring, setRestoring] = useState(false);
   const [dialogError, setDialogError] = useState('');
   const [profileName, setProfileName] = useState('');
   const [profileEmoji, setProfileEmoji] = useState('⚡');
@@ -94,6 +117,25 @@ export default function App() {
     if (!isFirebaseConfigured || !fbActiveLeagueId) return undefined;
     return subscribeLeagueDetails(fbActiveLeagueId, setFbMembers, setFbPredictions);
   }, [fbActiveLeagueId]);
+
+  // Keep Recovery Code synced in Firestore whenever user or leagues change
+  useEffect(() => {
+    if (!isFirebaseConfigured || !fbUser?.uid || fbUser.uid === 'loading') return;
+    let cancelled = false;
+    ensureAndSyncRecoveryCode({
+      user: fbUser,
+      leagueIds: fbLeagues.map((l) => l.id),
+    })
+      .then((code) => {
+        if (!cancelled && code) setRecoveryCode(code);
+      })
+      .catch(() => {
+        // Silently ignore if rules aren't deployed yet
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [fbUser, fbLeagues]);
 
   // Clean ?join=CODE from URL after initial read
   useEffect(() => {
@@ -267,6 +309,36 @@ export default function App() {
     }));
   };
 
+  const resolveUserWithDisplayName = async (inputName) => {
+    const cleanName = (inputName || '').trim() || currentUser.displayName || 'Player';
+    if (isFirebaseConfigured) {
+      let baseUser = fbUser;
+      if (!baseUser || baseUser.uid === 'loading') {
+        baseUser = await initFirebaseUser(cleanName);
+      }
+      if (!baseUser) throw new Error('Could not connect to Firebase. Please refresh and try again.');
+      localStorage.setItem('popculture_2027_display_name', cleanName);
+      const updated = { ...baseUser, displayName: cleanName };
+      setFbUser(updated);
+      setLeagueDisplayName(cleanName !== 'Player' ? cleanName : '');
+      return updated;
+    }
+
+    const updated = { ...currentUser, displayName: cleanName };
+    setLocalState((prev) => ({ ...prev, currentUser: updated }));
+    setLeagueDisplayName(cleanName !== 'Player' ? cleanName : '');
+    return updated;
+  };
+
+  const handleSelectLeague = (leagueId) => {
+    if (!leagueId) return;
+    if (isFirebaseConfigured) {
+      setFbActiveLeagueId(leagueId);
+    } else {
+      setLocalState((prev) => ({ ...prev, activeLeagueId: leagueId }));
+    }
+  };
+
   const handleCreateLeague = async (e) => {
     e.preventDefault();
     const name = newLeagueName.trim();
@@ -274,8 +346,9 @@ export default function App() {
     setDialogError('');
 
     try {
+      const user = await resolveUserWithDisplayName(leagueDisplayName);
       if (isFirebaseConfigured) {
-        const created = await createFirestoreLeague({ name, user: currentUser });
+        const created = await createFirestoreLeague({ name, user });
         setFbActiveLeagueId(created.id);
       } else {
         const id = `league-${Date.now()}`;
@@ -284,9 +357,9 @@ export default function App() {
           id,
           name,
           code,
-          createdBy: currentUser.uid,
+          createdBy: user.uid,
           lockDate: '2027-01-01',
-          memberUids: [currentUser.uid],
+          memberUids: [user.uid],
         };
         setLocalState((prev) => ({
           ...prev,
@@ -296,9 +369,9 @@ export default function App() {
             ...prev.membersByLeague,
             [id]: [
               {
-                uid: currentUser.uid,
-                displayName: currentUser.displayName,
-                avatarEmoji: currentUser.avatarEmoji,
+                uid: user.uid,
+                displayName: user.displayName,
+                avatarEmoji: user.avatarEmoji,
                 role: 'host',
                 lockedInEarly: isBefore2027Lock(),
                 receiptTheme: 'wrapped',
@@ -313,6 +386,7 @@ export default function App() {
       }
       setNewLeagueName('');
       setCreateLeagueOpen(false);
+      showToast('League created! Share the invite link with friends.');
     } catch (err) {
       setDialogError(err.message || 'Could not create league.');
     }
@@ -325,8 +399,9 @@ export default function App() {
     setDialogError('');
 
     try {
+      const user = await resolveUserWithDisplayName(leagueDisplayName);
       if (isFirebaseConfigured) {
-        const joined = await joinFirestoreLeagueByCode({ code, user: currentUser });
+        const joined = await joinFirestoreLeagueByCode({ code, user });
         setFbActiveLeagueId(joined.id);
       } else {
         const match = localState.leagues.find((l) => l.code.toUpperCase() === code);
@@ -338,8 +413,58 @@ export default function App() {
       }
       setJoinCode('');
       setJoinLeagueOpen(false);
+      showToast(`Joined league as ${user.displayName}!`);
     } catch (err) {
       setDialogError(err.message || 'Could not join league.');
+    }
+  };
+
+  const handleCopyRecoveryCode = async () => {
+    if (!recoveryCode) return;
+    try {
+      await navigator.clipboard.writeText(recoveryCode);
+      setCopiedRecovery(true);
+      showToast('Recovery code copied! Keep it somewhere safe.');
+      setTimeout(() => setCopiedRecovery(false), 2000);
+    } catch {
+      showToast('Could not copy automatically — select and copy the code.', 'error');
+    }
+  };
+
+  const handleRestoreAccount = async (e) => {
+    e.preventDefault();
+    if (!restoreCodeInput.trim() || restoring) return;
+    setDialogError('');
+    setRestoring(true);
+
+    try {
+      let baseUser = fbUser;
+      if (isFirebaseConfigured && (!baseUser || baseUser.uid === 'loading')) {
+        baseUser = await initFirebaseUser('Player');
+        if (baseUser) setFbUser(baseUser);
+      }
+      const result = await restoreFromRecoveryCode({
+        code: restoreCodeInput,
+        currentUser: baseUser || currentUser,
+      });
+      setFbUser((prev) => ({
+        ...(prev || baseUser),
+        displayName: result.displayName,
+        avatarEmoji: result.avatarEmoji,
+      }));
+      setRecoveryCode(result.recoveryCode);
+      setLeagueDisplayName(result.displayName !== 'Player' ? result.displayName : '');
+      setRestoreCodeInput('');
+      setRestoreOpen(false);
+      showToast(
+        result.alreadyActive
+          ? 'This device is already using that account!'
+          : `Welcome back, ${result.displayName}! Restored ${result.restoredLeagues} league${result.restoredLeagues === 1 ? '' : 's'}.`
+      );
+    } catch (err) {
+      setDialogError(err?.message || 'Could not restore account.');
+    } finally {
+      setRestoring(false);
     }
   };
 
@@ -480,7 +605,7 @@ export default function App() {
                 Start a league with friends, join with an invite code, or just drop your first pick below.
               </p>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={() => {
@@ -501,6 +626,16 @@ export default function App() {
               >
                 <PlusCircle size={15} /> Create League
               </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setDialogError('');
+                  setRestoreOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 min-h-[42px] px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-semibold text-slate-300"
+              >
+                <KeyRound size={14} /> Restore Code
+              </button>
             </div>
           </div>
         )}
@@ -520,6 +655,8 @@ export default function App() {
           {activeTab === 'league' && (
             <LeagueBoard
               league={activeLeague}
+              leagues={leagues}
+              onSelectLeague={handleSelectLeague}
               members={members}
               predictions={predictions}
               currentUser={currentUser}
@@ -571,6 +708,21 @@ export default function App() {
       >
         <form onSubmit={handleCreateLeague} className="space-y-4">
           <div>
+            <label htmlFor="create-display-name" className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
+              Your Name
+            </label>
+            <input
+              id="create-display-name"
+              type="text"
+              required
+              maxLength={40}
+              value={leagueDisplayName}
+              onChange={(e) => setLeagueDisplayName(e.target.value)}
+              placeholder="e.g. Harry"
+              className="w-full px-4 py-2.5 rounded-xl bg-black/40 border border-white/15 text-base sm:text-sm text-white focus:outline-none focus:border-[#c8ff00]"
+            />
+          </div>
+          <div>
             <label htmlFor="league-name" className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
               League Name
             </label>
@@ -582,7 +734,7 @@ export default function App() {
               value={newLeagueName}
               onChange={(e) => setNewLeagueName(e.target.value)}
               placeholder="e.g. Group Chat 2027 Chaos"
-              className="w-full px-4 py-2.5 rounded-xl bg-black/40 border border-white/15 text-white focus:outline-none focus:border-[#c8ff00]"
+              className="w-full px-4 py-2.5 rounded-xl bg-black/40 border border-white/15 text-base sm:text-sm text-white focus:outline-none focus:border-[#c8ff00]"
             />
           </div>
           {dialogError && <p className="text-xs text-rose-400">{dialogError}</p>}
@@ -600,9 +752,24 @@ export default function App() {
         open={joinLeagueOpen}
         onClose={() => setJoinLeagueOpen(false)}
         title="Join a 2027 League"
-        subtitle="Enter the 6-character invite code from your league host."
+        subtitle="Enter your name and the 6-character invite code from your league host."
       >
         <form onSubmit={handleJoinLeague} className="space-y-4">
+          <div>
+            <label htmlFor="join-display-name" className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
+              Your Name
+            </label>
+            <input
+              id="join-display-name"
+              type="text"
+              required
+              maxLength={40}
+              value={leagueDisplayName}
+              onChange={(e) => setLeagueDisplayName(e.target.value)}
+              placeholder="e.g. Maya"
+              className="w-full px-4 py-2.5 rounded-xl bg-black/40 border border-white/15 text-base sm:text-sm text-white focus:outline-none focus:border-[#c8ff00]"
+            />
+          </div>
           <div>
             <label htmlFor="league-code" className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
               Invite Code
@@ -615,7 +782,7 @@ export default function App() {
               value={joinCode}
               onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
               placeholder="POP27X"
-              className="w-full px-4 py-2.5 rounded-xl bg-black/40 border border-white/15 text-white font-mono-receipt uppercase tracking-widest focus:outline-none focus:border-[#c8ff00]"
+              className="w-full px-4 py-2.5 rounded-xl bg-black/40 border border-white/15 text-base sm:text-sm text-white font-mono-receipt uppercase tracking-widest focus:outline-none focus:border-[#c8ff00]"
             />
           </div>
           {dialogError && <p className="text-xs text-rose-400">{dialogError}</p>}
@@ -647,7 +814,7 @@ export default function App() {
               maxLength={40}
               value={profileName}
               onChange={(e) => setProfileName(e.target.value)}
-              className="w-full px-4 py-2.5 rounded-xl bg-black/40 border border-white/15 text-white focus:outline-none focus:border-[#c8ff00]"
+              className="w-full px-4 py-2.5 rounded-xl bg-black/40 border border-white/15 text-base sm:text-sm text-white focus:outline-none focus:border-[#c8ff00]"
             />
           </div>
           <div>
@@ -676,6 +843,78 @@ export default function App() {
             className="w-full py-3 rounded-xl bg-[#c8ff00] hover:bg-[#d8ff4d] text-black font-display font-extrabold text-sm"
           >
             Save Profile
+          </button>
+        </form>
+
+        {isFirebaseConfigured && (
+          <div className="mt-5 pt-5 border-t border-white/10 space-y-3">
+            <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-400">
+              <KeyRound size={14} className="text-[#c8ff00]" />
+              Account Recovery Code
+            </div>
+            <p className="text-xs text-slate-400 leading-relaxed">
+              Save this code to restore your picks &amp; leagues if you switch phones or clear browser storage.
+            </p>
+            {recoveryCode && (
+              <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-black/40 border border-white/15">
+                <span className="font-mono-receipt text-sm font-bold text-[#c8ff00] tracking-wider select-all">
+                  {recoveryCode}
+                </span>
+                <button
+                  type="button"
+                  onClick={handleCopyRecoveryCode}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-xs font-bold text-white transition-colors"
+                >
+                  {copiedRecovery ? <Check size={14} className="text-emerald-400" /> : <Copy size={14} />}
+                  {copiedRecovery ? 'Copied' : 'Copy'}
+                </button>
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                setProfileOpen(false);
+                setDialogError('');
+                setRestoreOpen(true);
+              }}
+              className="w-full py-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-bold text-slate-200 transition-colors"
+            >
+              Have a recovery code? Restore account
+            </button>
+          </div>
+        )}
+      </ModernDialog>
+
+      {/* Restore Account Dialog */}
+      <ModernDialog
+        open={restoreOpen}
+        onClose={() => setRestoreOpen(false)}
+        title="Restore Your Account"
+        subtitle="Enter your personal recovery code to bring back your leagues and 2027 picks."
+      >
+        <form onSubmit={handleRestoreAccount} className="space-y-4">
+          <div>
+            <label htmlFor="restore-code" className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
+              Recovery Code
+            </label>
+            <input
+              id="restore-code"
+              type="text"
+              required
+              maxLength={20}
+              value={restoreCodeInput}
+              onChange={(e) => setRestoreCodeInput(e.target.value.toUpperCase())}
+              placeholder="POP-XXXX-XXXX"
+              className="w-full px-4 py-2.5 rounded-xl bg-black/40 border border-white/15 text-base sm:text-sm text-white font-mono-receipt uppercase tracking-widest focus:outline-none focus:border-[#c8ff00]"
+            />
+          </div>
+          {dialogError && <p className="text-xs text-rose-400">{dialogError}</p>}
+          <button
+            type="submit"
+            disabled={restoring || !restoreCodeInput.trim()}
+            className="w-full py-3 rounded-xl bg-[#c8ff00] hover:bg-[#d8ff4d] disabled:opacity-50 text-black font-display font-extrabold text-sm"
+          >
+            {restoring ? 'Restoring...' : 'Restore Account'}
           </button>
         </form>
       </ModernDialog>
