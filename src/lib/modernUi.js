@@ -75,7 +75,7 @@ export function startViewTransitionSafe(updateDom, focusSelector) {
   const routeFocus = () => {
     if (!focusSelector) return;
     requestAnimationFrame(() => {
-      document.querySelector(focusSelector)?.focus();
+      document.querySelector(focusSelector)?.focus({ preventScroll: true });
     });
   };
 
