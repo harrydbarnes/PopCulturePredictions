@@ -47,6 +47,27 @@ export const BONUS_POINTS = {
   LONE_WOLF: 2,
 };
 
+export const REACTION_TYPES = [
+  { id: 'fire', emoji: '🔥', label: 'Fire' },
+  { id: 'laugh', emoji: '😂', label: 'LOL' },
+  { id: 'cap', emoji: '🧢', label: 'Cap' },
+  { id: 'nocap', emoji: '🚫🧢', label: 'No Cap' },
+];
+
+export const LOCK_DATE_2027 = new Date('2027-01-01T00:00:00Z');
+
+export function get2027Countdown(now = new Date()) {
+  const diffMs = LOCK_DATE_2027.getTime() - now.getTime();
+  if (diffMs <= 0) {
+    return { locked: true, days: 0, hours: 0, minutes: 0 };
+  }
+  const totalMinutes = Math.floor(diffMs / 60000);
+  const days = Math.floor(totalMinutes / (60 * 24));
+  const hours = Math.floor((totalMinutes % (60 * 24)) / 60);
+  const minutes = totalMinutes % 60;
+  return { locked: false, days, hours, minutes };
+}
+
 export const RECEIPT_THEMES = [
   {
     id: 'thermal',

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Plus, Sparkles, Trash2, CheckCircle2, XCircle, Clock, Flame, Ban } from 'lucide-react';
+import { Plus, Sparkles, Trash2, CheckCircle2, XCircle, Clock, Flame, Ban, Pencil, Check, X, Lock } from 'lucide-react';
 import {
   CATEGORIES,
   CONFIDENCE_TIERS,
@@ -15,16 +15,20 @@ const PROMPTS_2027 = [
   { category: 'music', emoji: '🎵', tier: 'bold', text: 'Rihanna finally announces a 2027 stadium world tour' },
   { category: 'film', emoji: '🎬', tier: 'safe', text: 'A video game adaptation crosses $1B at the global box office' },
   { category: 'drama', emoji: '💔', tier: 'bold', text: 'Hollywood power couple splits right before awards season' },
-  { category: 'death', emoji: '💀', tier: 'safe', text: 'Major legacy social media platform shuts down for good' },
+  { category: 'couples', emoji: '💍', tier: 'bold', text: 'Two A-list pop stars hard-launch a surprise engagement' },
+  { category: 'sport', emoji: '⚽', tier: 'bold', text: 'A Premier League giant finishes outside the top 6' },
+  { category: 'tech', emoji: '🤖', tier: 'safe', text: 'An AI-generated influencer lands a major luxury brand deal' },
+  { category: 'world', emoji: '🌍', tier: 'wildcard', text: 'A viral meme accidentally sparks an actual parliamentary debate' },
   { category: 'gaming', emoji: '🎮', tier: 'wildcard', text: 'Half-Life 3 gets a surprise teaser trailer' },
-  { category: 'awards', emoji: '🏆', tier: 'bold', text: 'A debut artist sweeps all 4 main Grammy categories' },
 ];
 
 export default function PredictionBuilder({
   predictions,
   currentUser,
   memberCount = 1,
+  isLocked = false,
   onAddPrediction,
+  onEditPrediction,
   onDeletePrediction,
   onOpenReceipt,
 }) {
@@ -33,6 +37,9 @@ export default function PredictionBuilder({
   const [tier, setTier] = useState('bold');
   const [submitting, setSubmitting] = useState(false);
   const [shameStep, setShameStep] = useState(-1);
+  const [editingId, setEditingId] = useState(null);
+  const [editText, setEditText] = useState('');
+  const [savingEdit, setSavingEdit] = useState(false);
 
   const myPredictions = predictions.filter((p) => p.uid === currentUser.uid);
   const selectedCategory = getCategoryById(categoryId);
@@ -44,7 +51,7 @@ export default function PredictionBuilder({
   const handleSubmit = async (e) => {
     e.preventDefault();
     const trimmed = text.trim();
-    if (!trimmed || submitting) return;
+    if (!trimmed || submitting || isLocked) return;
 
     if (isAttenboroughDeathPick(trimmed, selectedCategory.id)) {
       setShameStep(0);
@@ -64,6 +71,37 @@ export default function PredictionBuilder({
       setText('');
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const startEditing = (pred) => {
+    if (isLocked) return;
+    setEditingId(pred.id);
+    setEditText(pred.text);
+  };
+
+  const cancelEditing = () => {
+    setEditingId(null);
+    setEditText('');
+  };
+
+  const handleSaveEdit = async (pred) => {
+    const trimmed = editText.trim();
+    if (!trimmed || savingEdit || isLocked) return;
+    if (isAttenboroughDeathPick(trimmed, pred.category)) {
+      setShameStep(0);
+      return;
+    }
+    if (trimmed === pred.text) {
+      cancelEditing();
+      return;
+    }
+    setSavingEdit(true);
+    try {
+      await onEditPrediction?.(pred.id, { text: trimmed });
+      cancelEditing();
+    } finally {
+      setSavingEdit(false);
     }
   };
 
@@ -229,11 +267,20 @@ export default function PredictionBuilder({
 
           <button
             type="submit"
-            disabled={!text.trim() || submitting || !canAffordSelectedTier}
+            disabled={!text.trim() || submitting || !canAffordSelectedTier || isLocked}
             className="w-full py-3.5 px-5 rounded-xl bg-[#c8ff00] hover:bg-[#d8ff4d] disabled:opacity-40 text-black font-display font-extrabold text-base flex items-center justify-center gap-2 transition-transform active:scale-[0.99]"
           >
-            <Plus size={18} strokeWidth={3} />
-            Add to My 2027 Receipt
+            {isLocked ? (
+              <>
+                <Lock size={17} strokeWidth={2.5} />
+                2027 Slip Locked
+              </>
+            ) : (
+              <>
+                <Plus size={18} strokeWidth={3} />
+                Add to My 2027 Receipt
+              </>
+            )}
           </button>
         </form>
 
@@ -308,13 +355,43 @@ export default function PredictionBuilder({
                     {pred.emoji}
                   </span>
                   <div className="flex-1 min-w-0">
-                    <p
-                      className={`text-sm sm:text-base font-medium leading-snug ${
-                        vetoed ? 'line-through text-slate-400' : 'text-white'
-                      }`}
-                    >
-                      {pred.text}
-                    </p>
+                    {editingId === pred.id ? (
+                      <div className="space-y-2">
+                        <textarea
+                          rows={2}
+                          maxLength={180}
+                          value={editText}
+                          onChange={(e) => setEditText(e.target.value)}
+                          className="w-full px-3 py-2 rounded-xl bg-black/50 border border-[#c8ff00] text-white text-base sm:text-sm focus:outline-none resize-none"
+                          autoFocus
+                        />
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => handleSaveEdit(pred)}
+                            disabled={savingEdit || !editText.trim()}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#c8ff00] hover:bg-[#d8ff4d] disabled:opacity-50 text-black text-xs font-bold"
+                          >
+                            <Check size={13} /> {savingEdit ? 'Saving...' : 'Save'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={cancelEditing}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-slate-200 text-xs font-semibold"
+                          >
+                            <X size={13} /> Cancel
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <p
+                        className={`text-sm sm:text-base font-medium leading-snug ${
+                          vetoed ? 'line-through text-slate-400' : 'text-white'
+                        }`}
+                      >
+                        {pred.text}
+                      </p>
+                    )}
                     <div className="flex flex-wrap items-center gap-2 mt-2">
                       <span className="text-[11px] font-mono-receipt font-bold px-2 py-0.5 rounded-md bg-white/10 text-[#c8ff00]">
                         {tierInfo.label.toUpperCase()} ({tierInfo.badge} · {tierInfo.cost}cr)
@@ -349,14 +426,28 @@ export default function PredictionBuilder({
                       )}
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => onDeletePrediction(pred.id)}
-                    aria-label="Delete prediction"
-                    className="p-2 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 transition-colors"
-                  >
-                    <Trash2 size={16} />
-                  </button>
+                  {!isLocked && (
+                    <div className="flex items-center gap-1 shrink-0">
+                      {!vetoed && editingId !== pred.id && (
+                        <button
+                          type="button"
+                          onClick={() => startEditing(pred)}
+                          aria-label="Edit prediction"
+                          className="p-2 rounded-lg text-slate-500 hover:text-[#c8ff00] hover:bg-[#c8ff00]/10 transition-colors"
+                        >
+                          <Pencil size={15} />
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => onDeletePrediction(pred.id)}
+                        aria-label="Delete prediction"
+                        className="p-2 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 transition-colors"
+                      >
+                        <Trash2 size={16} />
+                      </button>
+                    </div>
+                  )}
                 </li>
               );
             })}

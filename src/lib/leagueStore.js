@@ -293,6 +293,13 @@ export async function toggleFirestorePredictionVeto(leagueId, predictionId, uid,
   });
 }
 
+export async function toggleFirestorePredictionReaction(leagueId, predictionId, reactionKey, uid, hasReacted) {
+  return updateDoc(doc(db, 'leagues', leagueId, 'predictions', predictionId), {
+    [`reactions.${reactionKey}`]: hasReacted ? arrayRemove(uid) : arrayUnion(uid),
+    updatedAt: serverTimestamp(),
+  });
+}
+
 export async function deleteFirestorePrediction(leagueId, predictionId) {
   return deleteDoc(doc(db, 'leagues', leagueId, 'predictions', predictionId));
 }

@@ -10,6 +10,8 @@ import {
   KeyRound,
   Copy,
   Check,
+  Hourglass,
+  Lock,
 } from 'lucide-react';
 import PredictionBuilder from './components/PredictionBuilder';
 import LeagueBoard from './components/LeagueBoard';
@@ -29,11 +31,12 @@ import {
   saveLocalState,
   subscribeLeagueDetails,
   subscribeUserLeagues,
+  toggleFirestorePredictionReaction,
   toggleFirestorePredictionVeto,
   updateFirestoreMember,
   updateFirestorePrediction,
 } from './lib/leagueStore';
-import { generateLeagueCode, isBefore2027Lock } from './lib/scoring';
+import { generateLeagueCode, get2027Countdown, isBefore2027Lock } from './lib/scoring';
 import { startViewTransitionSafe } from './lib/modernUi';
 
 const AVATAR_CHOICES = [
@@ -54,6 +57,12 @@ export default function App() {
   const [fbPredictions, setFbPredictions] = useState([]);
   const [recoveryCode, setRecoveryCode] = useState(() => getSavedRecoveryCode());
   const [copiedRecovery, setCopiedRecovery] = useState(false);
+  const [countdown, setCountdown] = useState(() => get2027Countdown());
+
+  useEffect(() => {
+    const timer = setInterval(() => setCountdown(get2027Countdown()), 60000);
+    return () => clearInterval(timer);
+  }, []);
 
   // Dialogs & Toast
   const [createLeagueOpen, setCreateLeagueOpen] = useState(false);
@@ -292,6 +301,43 @@ export default function App() {
       showToast(hasVoted ? 'Removed your veto vote.' : 'Voted to veto as too obvious.');
     } catch (err) {
       showToast(err?.message || 'Could not update veto vote.', 'error');
+    }
+  };
+
+  const handleToggleReaction = async (prediction, reactionKey) => {
+    if (!activeLeague || !prediction || !reactionKey) return;
+    const existing = Array.isArray(prediction.reactions?.[reactionKey])
+      ? prediction.reactions[reactionKey]
+      : [];
+    const hasReacted = existing.includes(currentUser.uid);
+
+    try {
+      if (isFirebaseConfigured) {
+        await toggleFirestorePredictionReaction(
+          activeLeague.id,
+          prediction.id,
+          reactionKey,
+          currentUser.uid,
+          hasReacted
+        );
+      } else {
+        const nextList = hasReacted
+          ? existing.filter((uid) => uid !== currentUser.uid)
+          : [...existing, currentUser.uid];
+        setLocalState((prev) => ({
+          ...prev,
+          predictionsByLeague: {
+            ...prev.predictionsByLeague,
+            [activeLeague.id]: (prev.predictionsByLeague[activeLeague.id] || []).map((p) =>
+              p.id === prediction.id
+                ? { ...p, reactions: { ...(p.reactions || {}), [reactionKey]: nextList } }
+                : p
+            ),
+          },
+        }));
+      }
+    } catch (err) {
+      showToast(err?.message || 'Could not update reaction.', 'error');
     }
   };
 
@@ -599,6 +645,31 @@ export default function App() {
 
       {/* Main Content */}
       <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">
+        {/* 2027 Lock Countdown Banner */}
+        <div
+          className={`mb-5 px-4 py-2.5 rounded-2xl border flex flex-wrap items-center justify-between gap-2 text-xs font-mono-receipt ${
+            countdown.locked
+              ? 'bg-rose-500/10 border-rose-500/30 text-rose-200'
+              : 'bg-[#c8ff00]/10 border-[#c8ff00]/30 text-[#e8ff8a]'
+          }`}
+        >
+          <div className="flex items-center gap-2 font-bold">
+            {countdown.locked ? <Lock size={14} className="text-rose-400" /> : <Hourglass size={14} className="text-[#c8ff00]" />}
+            {countdown.locked ? (
+              <span>2027 SLIPS LOCKED · No more edits — time to watch the chaos unfold</span>
+            ) : (
+              <span>
+                {countdown.days}d {countdown.hours}h {countdown.minutes}m until 2027 locks — what you waiting for?
+              </span>
+            )}
+          </div>
+          {!countdown.locked && (
+            <span className="text-[11px] text-slate-300">
+              Lock in before Jan 1 for +1 Early Bonus
+            </span>
+          )}
+        </div>
+
         {isFirebaseConfigured && !activeLeague && (
           <div className="mb-6 squircle bg-gradient-to-r from-[#161627] via-[#1f1633] to-[#121a2a] border border-[#c8ff00]/30 p-5 flex flex-wrap items-center justify-between gap-4">
             <div>
@@ -650,7 +721,9 @@ export default function App() {
               predictions={predictions}
               currentUser={currentUser}
               memberCount={members.length}
+              isLocked={countdown.locked}
               onAddPrediction={handleAddPrediction}
+              onEditPrediction={handleUpdatePrediction}
               onDeletePrediction={handleDeletePrediction}
               onOpenReceipt={() => switchTab('receipt')}
             />
@@ -666,6 +739,7 @@ export default function App() {
               currentUser={currentUser}
               onUpdatePrediction={handleUpdatePrediction}
               onToggleVeto={handleToggleVeto}
+              onToggleReaction={handleToggleReaction}
               onOpenMemberReceipt={(member) => setReceiptMember(member)}
               onOpenCreateLeague={() => {
                 setDialogError('');

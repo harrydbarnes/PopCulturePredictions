@@ -40,6 +40,7 @@ rules_version = '2';
 //      - status: string (required, 'pending' | 'hit' | 'missed') - Resolution status
 //      - loneWolf: bool (required) - Lone wolf bonus flag
 //      - vetoUids: list<string> (optional, 0-50 items, empty on create) - UIDs of league members who voted "Too Obvious"
+//      - reactions: map<string, list<string>> (optional, keys in ['fire', 'laugh', 'cap', 'nocap'], each list 0-50 items, empty map on create) - Emoji reactions from league members
 //      - createdAt: timestamp (required, immutable) - Creation timestamp
 //      - updatedAt: timestamp (required) - Last update timestamp
 //
@@ -201,8 +202,17 @@ service cloud.firestore {
              isValidString(data.receiptTheme, 1, 40);
     }
 
+    function isValidReactionsMap(reactions) {
+      return reactions is map &&
+             reactions.keys().hasOnly(['fire', 'laugh', 'cap', 'nocap']) &&
+             (!('fire' in reactions) || (reactions.fire is list && reactions.fire.size() <= 50)) &&
+             (!('laugh' in reactions) || (reactions.laugh is list && reactions.laugh.size() <= 50)) &&
+             (!('cap' in reactions) || (reactions.cap is list && reactions.cap.size() <= 50)) &&
+             (!('nocap' in reactions) || (reactions.nocap is list && reactions.nocap.size() <= 50));
+    }
+
     function isValidPrediction(data) {
-      return hasOnlyAllowedFields(['uid', 'authorName', 'text', 'category', 'emoji', 'tier', 'status', 'loneWolf', 'vetoUids', 'createdAt', 'updatedAt']) &&
+      return hasOnlyAllowedFields(['uid', 'authorName', 'text', 'category', 'emoji', 'tier', 'status', 'loneWolf', 'vetoUids', 'reactions', 'createdAt', 'updatedAt']) &&
              hasRequiredFields(['uid', 'authorName', 'text', 'category', 'emoji', 'tier', 'status', 'loneWolf', 'createdAt', 'updatedAt']) &&
              isValidString(data.uid, 1, 128) &&
              isValidString(data.authorName, 1, 40) &&
@@ -213,6 +223,7 @@ service cloud.firestore {
              data.status in ['pending', 'hit', 'missed'] &&
              data.loneWolf is bool &&
              (!('vetoUids' in data) || (data.vetoUids is list && data.vetoUids.size() <= 50)) &&
+             (!('reactions' in data) || isValidReactionsMap(data.reactions)) &&
              data.createdAt is timestamp &&
              data.updatedAt is timestamp;
     }
@@ -233,6 +244,13 @@ service cloud.firestore {
              request.resource.data.diff(resource.data).affectedKeys().hasOnly(['vetoUids', 'updatedAt']) &&
              ('vetoUids' in request.resource.data) &&
              (isAddingSelf || isRemovingSelf);
+    }
+
+    function isValidReactionUpdate(leagueId) {
+      return isLeagueMember(leagueId) &&
+             request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions', 'updatedAt']) &&
+             ('reactions' in request.resource.data) &&
+             isValidReactionsMap(request.resource.data.reactions);
     }
 
     // ===============================================================
@@ -346,17 +364,19 @@ service cloud.firestore {
         // Only league members can read predictions in the league.
         allow read: if isLeagueMember(leagueId);
 
-        // League members can create their own predictions starting as 'pending', loneWolf == false, and empty vetoUids.
+        // League members can create their own predictions starting as 'pending', loneWolf == false, empty vetoUids, and empty reactions.
         allow create: if isLeagueMember(leagueId) &&
                          isValidPrediction(request.resource.data) &&
                          request.resource.data.uid == request.auth.uid &&
                          request.resource.data.status == 'pending' &&
                          request.resource.data.loneWolf == false &&
-                         (!('vetoUids' in request.resource.data) || request.resource.data.vetoUids.size() == 0);
+                         (!('vetoUids' in request.resource.data) || request.resource.data.vetoUids.size() == 0) &&
+                         (!('reactions' in request.resource.data) || request.resource.data.reactions.size() == 0);
 
         // Author can edit prediction content + status/loneWolf/updatedAt.
         // League host can update status, loneWolf, and updatedAt.
         // Non-author league members can toggle their own UID in vetoUids + updatedAt.
+        // Any league member can update reactions + updatedAt.
         // Verified recovered owner (who is a league member) can migrate uid in-place + updatedAt.
         allow update: if isValidPrediction(request.resource.data) &&
                          areImmutableFieldsUnchanged(['createdAt']) &&
@@ -368,7 +388,8 @@ service cloud.firestore {
                                request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text', 'category', 'emoji', 'tier', 'status', 'loneWolf', 'updatedAt'])) ||
                               (isLeagueHost(leagueId) &&
                                request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'loneWolf', 'updatedAt'])) ||
-                              isValidVetoUpdate(leagueId)
+                              isValidVetoUpdate(leagueId) ||
+                              isValidReactionUpdate(leagueId)
                             )) ||
                            (isRecoveredOwner(resource.data.uid) &&
                             isLeagueMember(leagueId) &&

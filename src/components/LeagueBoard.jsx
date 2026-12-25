@@ -17,6 +17,7 @@ import {
 import {
   CATEGORIES,
   CONFIDENCE_TIERS,
+  REACTION_TYPES,
   calculateMemberScore,
   getPredictionPoints,
   getVetoThreshold,
@@ -32,6 +33,7 @@ export default function LeagueBoard({
   currentUser,
   onUpdatePrediction,
   onToggleVeto,
+  onToggleReaction,
   onOpenMemberReceipt,
   onOpenCreateLeague,
   onOpenJoinLeague,
@@ -358,6 +360,33 @@ export default function LeagueBoard({
                         >
                           {pred.text}
                         </p>
+
+                        {/* Hype / Roast Reactions */}
+                        <div className="flex flex-wrap items-center gap-1.5 mt-2.5">
+                          {REACTION_TYPES.map((r) => {
+                            const uids = Array.isArray(pred.reactions?.[r.id]) ? pred.reactions[r.id] : [];
+                            const active = uids.includes(currentUser.uid);
+                            return (
+                              <button
+                                key={r.id}
+                                type="button"
+                                onClick={() => onToggleReaction?.(pred, r.id)}
+                                aria-pressed={active}
+                                title={r.label}
+                                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold border transition-colors ${
+                                  active
+                                    ? 'bg-[#c8ff00]/20 border-[#c8ff00]/60 text-[#c8ff00]'
+                                    : 'bg-white/[0.04] border-white/10 text-slate-300 hover:bg-white/10'
+                                }`}
+                              >
+                                <span aria-hidden="true">{r.emoji}</span>
+                                {uids.length > 0 && (
+                                  <span className="font-mono-receipt text-[11px]">{uids.length}</span>
+                                )}
+                              </button>
+                            );
+                          })}
+                        </div>
                       </div>
                     </div>
 
