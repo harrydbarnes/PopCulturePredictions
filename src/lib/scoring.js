@@ -3,9 +3,13 @@ export const CATEGORIES = [
   { id: 'music', emoji: '🎵', label: 'Music', color: '#a855f7' },
   { id: 'film', emoji: '🎬', label: 'Film & TV', color: '#3b82f6' },
   { id: 'drama', emoji: '💔', label: 'Drama', color: '#ec4899' },
+  { id: 'couples', emoji: '💍', label: 'Couples', color: '#f472b6' },
   { id: 'awards', emoji: '🏆', label: 'Awards', color: '#eab308' },
+  { id: 'sport', emoji: '⚽', label: 'Sport', color: '#22c55e' },
   { id: 'gaming', emoji: '🎮', label: 'Gaming', color: '#10b981' },
   { id: 'internet', emoji: '📱', label: 'Internet', color: '#06b6d4' },
+  { id: 'tech', emoji: '🤖', label: 'Tech & AI', color: '#6366f1' },
+  { id: 'world', emoji: '🌍', label: 'World', color: '#14b8a6' },
   { id: 'wildcard', emoji: '🔮', label: 'Wildcard', color: '#f97316' },
 ];
 

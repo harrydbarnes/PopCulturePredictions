@@ -36,7 +36,11 @@ import {
 import { generateLeagueCode, isBefore2027Lock } from './lib/scoring';
 import { startViewTransitionSafe } from './lib/modernUi';
 
-const AVATAR_CHOICES = ['⚡', '🪩', '🎬', '🔥', '💀', '🎵', '🏆', '🔮', '🎮', '🍿'];
+const AVATAR_CHOICES = [
+  '⚡', '🪩', '🎬', '🔥', '💀', '🎵', '🏆', '🔮',
+  '🎮', '🍿', '👑', '👽', '🦊', '🦄', '🐸', '😈',
+  '🤡', '💅', '🥂', '🚀', '🌈', '🧠', '🦝', '🧿',
+];
 
 export default function App() {
   const [activeTab, setActiveTab] = useState('picks');
