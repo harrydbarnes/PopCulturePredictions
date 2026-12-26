@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Trophy,
   Receipt,
@@ -14,8 +14,6 @@ import {
   Unlock,
 } from 'lucide-react';
 import PredictionBuilder from './components/PredictionBuilder';
-import LeagueBoard from './components/LeagueBoard';
-import ReceiptShareCard from './components/ReceiptShareCard';
 import ModernDialog from './components/ModernDialog';
 import { isFirebaseConfigured } from './lib/firebase';
 import {
@@ -52,6 +50,9 @@ import {
 } from './lib/scoring';
 import { startViewTransitionSafe } from './lib/modernUi';
 
+const LeagueBoard = lazy(() => import('./components/LeagueBoard'));
+const ReceiptShareCard = lazy(() => import('./components/ReceiptShareCard'));
+
 const RECOVERY_NUDGE_KEY = 'popculture_2027_dismissed_recovery_nudge';
 
 const AVATAR_CHOICES = [
@@ -83,11 +84,24 @@ export default function App() {
   const [headerHidden, setHeaderHidden] = useState(false);
   const headerRef = useRef(null);
   const ignoreScrollUntilRef = useRef(0);
+  const lastRecoverySyncKeyRef = useRef('');
 
   useEffect(() => {
-    const timer = setInterval(() => setCountdown(get2027Countdown()), 60000);
+    if (countdown.locked) return undefined;
+    const timer = setInterval(() => {
+      const next = get2027Countdown();
+      setCountdown((prev) =>
+        prev.locked === next.locked &&
+        prev.days === next.days &&
+        prev.hours === next.hours &&
+        prev.minutes === next.minutes
+          ? prev
+          : next
+      );
+      if (next.locked) clearInterval(timer);
+    }, 60000);
     return () => clearInterval(timer);
-  }, []);
+  }, [countdown.locked]);
 
   // Hide mobile header smoothly on scroll down; require deliberate upward scroll to reveal
   useEffect(() => {
@@ -215,16 +229,23 @@ export default function App() {
     return subscribeLeagueDetails(fbActiveLeagueId, setFbMembers, setFbPredictions);
   }, [fbActiveLeagueId]);
 
-  // Keep Recovery Code synced in Firestore whenever user or leagues change
+  // Keep Recovery Code synced in Firestore only when profile or league membership actually changes
   useEffect(() => {
-    if (!isFirebaseConfigured || !fbUser?.uid || fbUser.uid === 'loading') return;
+    if (!isFirebaseConfigured || !fbUser?.uid || fbUser.uid === 'loading') return undefined;
+    const sortedLeagueIds = Array.from(new Set(fbLeagues.map((l) => l.id).filter(Boolean))).sort();
+    const syncKey = `${fbUser.uid}|${fbUser.displayName || ''}|${fbUser.avatarEmoji || ''}|${sortedLeagueIds.join(',')}`;
+    if (syncKey === lastRecoverySyncKeyRef.current) return undefined;
+
     let cancelled = false;
     ensureAndSyncRecoveryCode({
       user: fbUser,
-      leagueIds: fbLeagues.map((l) => l.id),
+      leagueIds: sortedLeagueIds,
     })
       .then((code) => {
-        if (!cancelled && code) setRecoveryCode(code);
+        if (!cancelled) {
+          lastRecoverySyncKeyRef.current = syncKey;
+          if (code) setRecoveryCode(code);
+        }
       })
       .catch(() => {
         // Silently ignore if rules aren't deployed yet
@@ -875,15 +896,22 @@ export default function App() {
         ref={headerRef}
         className={`site-header ${
           headerHidden ? 'is-hidden' : ''
-        } sticky top-0 z-30 backdrop-blur-xl bg-[#09090f]/80 border-b border-white/10`}
+        } sticky top-0 z-30 backdrop-blur-md bg-[#09090f]/90 border-b border-white/10`}
       >
         <div className="max-w-6xl mx-auto px-4 sm:px-6 py-2.5 sm:py-3 flex flex-wrap items-center justify-between gap-x-2 gap-y-2.5 sm:gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
-            <img
-              src={`${import.meta.env.BASE_URL}icon-27.jpg`}
-              alt="PopCulture 2027 logo"
-              className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl object-cover border border-white/10 shadow-md shrink-0"
-            />
+            <picture className="shrink-0">
+              <source srcSet={`${import.meta.env.BASE_URL}icon-27-sm.webp`} type="image/webp" />
+              <img
+                src={`${import.meta.env.BASE_URL}icon-27.jpg`}
+                alt="PopCulture 2027 logo"
+                width="40"
+                height="40"
+                decoding="async"
+                fetchPriority="high"
+                className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl object-cover border border-white/10 shadow-md"
+              />
+            </picture>
             <h1 className="font-display text-[15px] sm:text-lg font-extrabold tracking-tight text-white leading-none whitespace-nowrap">
               PopCulture 2027
             </h1>
@@ -1068,30 +1096,38 @@ export default function App() {
           )}
 
           {activeTab === 'league' && (
-            <LeagueBoard
-              league={activeLeague}
-              leagues={leagues}
-              onSelectLeague={handleSelectLeague}
-              members={members}
-              predictions={predictions}
-              currentUser={currentUser}
-              onUpdatePrediction={handleUpdatePrediction}
-              onUpdateLeague={handleUpdateLeague}
-              onLeaveLeague={handleLeaveLeague}
-              onDeleteLeague={handleDeleteLeague}
-              onToggleVeto={handleToggleVeto}
-              onToggleReaction={handleToggleReaction}
-              onOpenMemberReceipt={(member) => setReceiptMember(member)}
-              onOpenCreateLeague={() => {
-                setDialogError('');
-                setCreateLeagueOpen(true);
-              }}
-              onOpenJoinLeague={() => {
-                setDialogError('');
-                setJoinLeagueOpen(true);
-              }}
-              onNotify={(msg, tone) => showToast(msg, tone)}
-            />
+            <Suspense
+              fallback={
+                <div className="squircle bg-[#12121d] border border-white/10 p-8 text-center text-sm text-slate-400">
+                  Loading league...
+                </div>
+              }
+            >
+              <LeagueBoard
+                league={activeLeague}
+                leagues={leagues}
+                onSelectLeague={handleSelectLeague}
+                members={members}
+                predictions={predictions}
+                currentUser={currentUser}
+                onUpdatePrediction={handleUpdatePrediction}
+                onUpdateLeague={handleUpdateLeague}
+                onLeaveLeague={handleLeaveLeague}
+                onDeleteLeague={handleDeleteLeague}
+                onToggleVeto={handleToggleVeto}
+                onToggleReaction={handleToggleReaction}
+                onOpenMemberReceipt={(member) => setReceiptMember(member)}
+                onOpenCreateLeague={() => {
+                  setDialogError('');
+                  setCreateLeagueOpen(true);
+                }}
+                onOpenJoinLeague={() => {
+                  setDialogError('');
+                  setJoinLeagueOpen(true);
+                }}
+                onNotify={(msg, tone) => showToast(msg, tone)}
+              />
+            </Suspense>
           )}
 
           {activeTab === 'receipt' && (
@@ -1104,16 +1140,24 @@ export default function App() {
                   Pick a style and share or save your slip.
                 </p>
               </div>
-              <ReceiptShareCard
-                member={myMemberRecord}
-                predictions={predictions}
-                league={activeLeague}
-                memberCount={members.length}
-                latePenaltyValue={latePenaltyValue}
-                isOwnCard
-                canSaveTheme
-                onSaveTheme={handleSaveReceiptTheme}
-              />
+              <Suspense
+                fallback={
+                  <div className="squircle bg-[#12121d] border border-white/10 p-8 text-center text-sm text-slate-400 max-w-[390px] mx-auto">
+                    Loading receipt...
+                  </div>
+                }
+              >
+                <ReceiptShareCard
+                  member={myMemberRecord}
+                  predictions={predictions}
+                  league={activeLeague}
+                  memberCount={members.length}
+                  latePenaltyValue={latePenaltyValue}
+                  isOwnCard
+                  canSaveTheme
+                  onSaveTheme={handleSaveReceiptTheme}
+                />
+              </Suspense>
             </div>
           )}
         </div>
@@ -1346,16 +1390,26 @@ export default function App() {
         title={receiptMember ? `${formatPossessive(receiptMember.displayName)} 2027 Receipt` : 'Receipt'}
         subtitle="Preview or download this player's 2027 prediction receipt."
       >
-        <ReceiptShareCard
-          member={receiptMember}
-          predictions={predictions}
-          league={activeLeague}
-          memberCount={members.length}
-          latePenaltyValue={latePenaltyValue}
-          isOwnCard={Boolean(receiptMember && receiptMember.uid === currentUser.uid)}
-          canSaveTheme={Boolean(receiptMember && receiptMember.uid === currentUser.uid)}
-          onSaveTheme={handleSaveReceiptTheme}
-        />
+        {receiptMember && (
+          <Suspense
+            fallback={
+              <div className="py-10 text-center text-sm text-slate-400">
+                Loading receipt...
+              </div>
+            }
+          >
+            <ReceiptShareCard
+              member={receiptMember}
+              predictions={predictions}
+              league={activeLeague}
+              memberCount={members.length}
+              latePenaltyValue={latePenaltyValue}
+              isOwnCard={Boolean(receiptMember.uid === currentUser.uid)}
+              canSaveTheme={Boolean(receiptMember.uid === currentUser.uid)}
+              onSaveTheme={handleSaveReceiptTheme}
+            />
+          </Suspense>
+        )}
       </ModernDialog>
 
       {/* Toast Notification */}

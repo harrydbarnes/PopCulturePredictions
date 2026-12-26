@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { Plus, Sparkles, Trash2, CheckCircle2, XCircle, Clock, Flame, Ban, Pencil, Check, X, Lock, KeyRound } from 'lucide-react';
 import {
   CATEGORIES,
@@ -13,8 +13,9 @@ import {
   isPredictionVetoed,
   timestampToMs,
 } from '../lib/scoring';
-import AttenboroughShameModal from './AttenboroughShameModal';
 import ModernDialog from './ModernDialog';
+
+const AttenboroughShameModal = lazy(() => import('./AttenboroughShameModal'));
 
 const PROMPTS_2027 = [
   { category: 'music', emoji: '🎵', tier: 'bold', text: 'Rihanna finally announces a 2027 stadium world tour' },
@@ -246,7 +247,11 @@ export default function PredictionBuilder({
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-      <AttenboroughShameModal stepIndex={shameStep} onNext={handleShameNext} />
+      {shameStep >= 0 && (
+        <Suspense fallback={null}>
+          <AttenboroughShameModal stepIndex={shameStep} onNext={handleShameNext} />
+        </Suspense>
+      )}
 
       {/* Left: Composer */}
       <section ref={composerRef} className="lg:col-span-5 squircle bg-[#12121d] border border-white/10 p-6 shadow-xl">
@@ -469,7 +474,7 @@ export default function PredictionBuilder({
           aria-hidden={!showFloatingBudget}
           className={`floating-budget-pill ${
             showFloatingBudget ? 'is-visible' : ''
-          } fixed left-1/2 bottom-[max(1rem,env(safe-area-inset-bottom))] z-30 pointer-events-none w-[calc(100%-2rem)] max-w-[390px] rounded-2xl bg-[#12121d]/95 backdrop-blur-xl border ${
+          } fixed left-1/2 bottom-[max(1rem,env(safe-area-inset-bottom))] z-30 pointer-events-none w-[calc(100%-2rem)] max-w-[390px] rounded-2xl bg-[#12121d]/95 backdrop-blur-md border ${
             remainingCredits === 0 || hitsZero ? 'border-rose-500/45' : 'border-[#c8ff00]/35'
           } px-4 py-2.5 shadow-[0_14px_40px_rgba(0,0,0,0.65)]`}
         >
