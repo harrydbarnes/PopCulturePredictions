@@ -86,6 +86,7 @@ export default function OnboardingStoryModal({
       requestAnimationFrame(() => {
         if (trackRef.current) {
           trackRef.current.scrollLeft = 0;
+          trackRef.current.focus({ preventScroll: true });
         }
       });
     } else if (!open && dialog.open) {
@@ -219,7 +220,7 @@ export default function OnboardingStoryModal({
           tabIndex={0}
           role="group"
           aria-label="Intro slides"
-          className="onboarding-track no-scrollbar -mx-1 px-1"
+          className="onboarding-track no-scrollbar -mx-1 px-1 outline-none"
         >
           {/* Slide 1: Welcome / Concept */}
           <div
@@ -272,7 +273,7 @@ export default function OnboardingStoryModal({
               {welcomeLeagueName ? `You're in!` : 'Predict. Compete. Keep the receipt.'}
             </h3>
             <p className="text-sm text-slate-300 mt-2 max-w-xs leading-relaxed">
-              Call 2027&apos;s biggest moments, lock in before <span className="font-bold text-white">1 Jan</span>, and settle the group chat debate once and for all.
+              Call 2027&apos;s biggest moments, lock in before <span className="font-bold text-white whitespace-nowrap">1 Jan</span>, and settle the group chat debate once and for all.
             </p>
           </div>
 
@@ -323,7 +324,7 @@ export default function OnboardingStoryModal({
               Spend your 12 credits
             </h3>
             <p className="text-sm text-slate-300 mt-2 max-w-xs leading-relaxed">
-              Higher confidence pays more if it lands — trade off playing it safe for more calls, or big swings for fewer.
+              Higher confidence pays more if it lands. Play it safe for more calls, or go big for fewer.
             </p>
           </div>
 
@@ -365,7 +366,7 @@ export default function OnboardingStoryModal({
               Keep it bold
             </h3>
             <p className="text-sm text-slate-300 mt-2 max-w-xs leading-relaxed">
-              Mates can veto obvious shouts until <span className="font-bold text-white">5 Jan</span> (free 5-day replacement after 1 Jan). Nail a pick nobody else called for <span className="font-bold text-amber-300">+2 pts</span>.
+              Mates can veto obvious shouts until <span className="font-bold text-white whitespace-nowrap">5 Jan</span> (free 5-day replacement after <span className="whitespace-nowrap">1 Jan</span>). Nail a pick nobody else called for <span className="font-bold text-amber-300 whitespace-nowrap">+2 pts</span>.
             </p>
           </div>
 
