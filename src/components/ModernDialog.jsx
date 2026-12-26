@@ -1,9 +1,10 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useId, useRef } from 'react';
 import { X } from 'lucide-react';
 import { attachDialogFallbacks, closeTopLayerDialog } from '../lib/modernUi';
 
 export default function ModernDialog({ open, onClose, title, subtitle, children }) {
   const dialogRef = useRef(null);
+  const titleId = useId();
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -31,13 +32,13 @@ export default function ModernDialog({ open, onClose, title, subtitle, children 
     <dialog
       ref={dialogRef}
       {...{ closedby: 'any' }}
-      className="modern-dialog"
-      aria-labelledby="modern-dialog-title"
+      className="modern-dialog max-h-[90dvh] overflow-y-auto overscroll-contain"
+      aria-labelledby={titleId}
     >
       <div className="p-6">
         <div className="flex items-start justify-between gap-4 mb-5">
           <div>
-            <h2 id="modern-dialog-title" className="font-display text-xl font-extrabold tracking-tight text-white">
+            <h2 id={titleId} className="font-display text-xl font-extrabold tracking-tight text-white">
               {title}
             </h2>
             {subtitle && <p className="text-sm text-slate-400 mt-1">{subtitle}</p>}

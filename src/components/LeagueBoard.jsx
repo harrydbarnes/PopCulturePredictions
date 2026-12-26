@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Trophy,
   Copy,
@@ -72,6 +72,11 @@ export default function LeagueBoard({
 
   // One-time self-scoring notice for non-host players
   const [pendingSelfScore, setPendingSelfScore] = useState(null);
+
+  useEffect(() => {
+    setCategoryFilter('all');
+    setMemberFilter('all');
+  }, [league?.id]);
 
   const isHost = league?.createdBy === currentUser?.uid;
   const memberCount = members.length;
