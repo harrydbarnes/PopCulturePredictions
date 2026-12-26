@@ -899,26 +899,46 @@ export default function App() {
         } sticky top-0 z-30 backdrop-blur-md bg-[#09090f]/90 border-b border-white/10`}
       >
         <div className="max-w-6xl mx-auto px-4 sm:px-6 py-2.5 sm:py-3 flex flex-wrap items-center justify-between gap-x-2 gap-y-2.5 sm:gap-3">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <picture className="shrink-0">
-              <source srcSet={`${import.meta.env.BASE_URL}icon-27-sm.webp`} type="image/webp" />
-              <img
-                src={`${import.meta.env.BASE_URL}icon-27.jpg`}
-                alt="PopCulture 2027 logo"
-                width="40"
-                height="40"
-                decoding="async"
-                fetchPriority="high"
-                className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl object-cover border border-white/10 shadow-md"
-              />
-            </picture>
-            <h1 className="font-display text-[15px] sm:text-lg font-extrabold tracking-tight text-white leading-none whitespace-nowrap">
-              PopCulture 2027
-            </h1>
+          <div className="w-full flex items-center justify-between gap-2 sm:w-auto sm:contents">
+            <div className="flex items-center gap-2.5 shrink-0 sm:order-1">
+              <picture className="shrink-0">
+                <source srcSet={`${import.meta.env.BASE_URL}icon-27-sm.webp`} type="image/webp" />
+                <img
+                  src={`${import.meta.env.BASE_URL}icon-27.jpg`}
+                  alt="PopCulture 2027 logo"
+                  width="40"
+                  height="40"
+                  decoding="async"
+                  fetchPriority="high"
+                  className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl object-cover border border-white/10 shadow-md"
+                />
+              </picture>
+              <h1 className="font-display text-[15px] sm:text-lg font-extrabold tracking-tight text-white leading-none whitespace-nowrap">
+                PopCulture<span className="hidden min-[380px]:inline"> 2027</span>
+              </h1>
+            </div>
+
+            {/* Right Profile Trigger (emoji + first name on mobile, full name on sm+) */}
+            <div className="flex items-center min-w-0 sm:order-3 sm:shrink-0">
+              <button
+                type="button"
+                onClick={openProfileDialog}
+                aria-label={`Profile: ${currentUser.displayName}`}
+                title={currentUser.displayName}
+                className="inline-flex items-center gap-1.5 sm:gap-2 max-w-full min-h-[38px] sm:min-h-[40px] px-2.5 sm:px-3.5 py-1.5 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-bold text-white transition-colors overflow-hidden"
+              >
+                <span aria-hidden="true" className="shrink-0">{currentUser.avatarEmoji}</span>
+                <span className="sm:hidden min-w-0 max-w-[100px] truncate">
+                  {(currentUser.displayName || 'Player').trim().split(/\s+/)[0] || 'Player'}
+                </span>
+                <span className="hidden sm:inline max-w-[110px] truncate">{currentUser.displayName}</span>
+                <User size={13} className="hidden sm:inline text-slate-400 shrink-0" />
+              </button>
+            </div>
           </div>
 
           {/* Center Tabs */}
-          <nav aria-label="Primary" className="order-3 sm:order-2 w-full sm:w-auto flex items-center justify-center gap-1 p-1 rounded-full bg-white/5 border border-white/10">
+          <nav aria-label="Primary" className="w-full sm:w-auto sm:order-2 flex items-center justify-center gap-1 p-1 rounded-full bg-white/5 border border-white/10">
             <button
               type="button"
               onClick={() => switchTab('picks')}
@@ -959,24 +979,6 @@ export default function App() {
               Share Card
             </button>
           </nav>
-
-          {/* Right Profile Trigger (emoji + initial on mobile, full name on sm+) */}
-          <div className="order-2 sm:order-3 flex items-center shrink-0">
-            <button
-              type="button"
-              onClick={openProfileDialog}
-              aria-label={`Profile: ${currentUser.displayName}`}
-              title={currentUser.displayName}
-              className="inline-flex items-center gap-1.5 sm:gap-2 min-h-[38px] sm:min-h-[40px] px-2.5 sm:px-3.5 py-1.5 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-bold text-white transition-colors"
-            >
-              <span aria-hidden="true">{currentUser.avatarEmoji}</span>
-              <span className="sm:hidden font-mono-receipt">
-                {(currentUser.displayName || 'Player').trim().charAt(0).toUpperCase() || 'P'}
-              </span>
-              <span className="hidden sm:inline max-w-[90px] truncate">{currentUser.displayName}</span>
-              <User size={13} className="hidden sm:inline text-slate-400" />
-            </button>
-          </div>
         </div>
       </header>
 
