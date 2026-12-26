@@ -35,22 +35,9 @@ const SHAME_STEPS = [
     emoji: '🕊️',
     title: 'Long live Sir David.',
     body: 'Your shameful draft has been incinerated. Go think about what you did, and come back with an actual prediction.',
-    cta: 'I apologize & promise not to try again',
+    cta: 'I apologise & promise not to try again',
   },
 ];
-
-export function isAttenboroughDeathPick(text, categoryId) {
-  const normalized = (text || '').toLowerCase();
-  if (!/attenborough|attenboro|attenbrough/.test(normalized)) {
-    return false;
-  }
-  if (categoryId === 'death') {
-    return true;
-  }
-  return /\b(die|dies|died|dying|dead|death|pass\s+away|passes\s+away|passed\s+away|passing|rip|r\.i\.p|funeral|obituary|croak|perish)\b/.test(
-    normalized
-  );
-}
 
 export default function AttenboroughShameModal({ stepIndex, onNext }) {
   const dialogRef = useRef(null);

@@ -68,16 +68,18 @@ export function get2027Countdown(now = new Date()) {
   return { locked: false, days, hours, minutes };
 }
 
+export const VETO_GRACE_MS = 5 * 24 * 60 * 60 * 1000; // 5 days
+
 export const RECEIPT_THEMES = [
   {
     id: 'thermal',
     name: 'Classic Thermal',
-    tagline: 'Crisp bodega receipt',
+    tagline: 'Corner shop slip',
     accent: '#ff3b6b',
   },
   {
     id: 'wrapped',
-    name: 'Wrapped Acid',
+    name: 'Acid Lime',
     tagline: 'Lime & electric ink',
     accent: '#c8ff00',
   },
@@ -95,6 +97,32 @@ export const RECEIPT_THEMES = [
   },
 ];
 
+export function formatPts(n) {
+  return `${n} ${Math.abs(n) === 1 ? 'PT' : 'PTS'}`;
+}
+
+export function formatPossessive(name) {
+  const clean = (name || 'Player').trim();
+  if (clean.toLowerCase() === 'you') return 'Your';
+  return clean.endsWith('s') || clean.endsWith('S') ? `${clean}'` : `${clean}'s`;
+}
+
+export function timestampToMs(val) {
+  if (!val) return 0;
+  if (typeof val === 'number') return val;
+  if (typeof val?.toMillis === 'function') return val.toMillis();
+  if (typeof val?.seconds === 'number') return val.seconds * 1000;
+  const parsed = Date.parse(val);
+  return Number.isNaN(parsed) ? 0 : parsed;
+}
+
+export function getLeagueLatePenalty(league) {
+  if (typeof league?.latePenaltyOverride === 'number' && Number.isFinite(league.latePenaltyOverride)) {
+    return Math.min(0, Math.max(-20, Math.trunc(league.latePenaltyOverride)));
+  }
+  return BONUS_POINTS.LATE_PENALTY;
+}
+
 export function getCategoryById(id) {
   return CATEGORIES.find((c) => c.id === id) || CATEGORIES[CATEGORIES.length - 1];
 }
@@ -108,6 +136,24 @@ export function getVetoThreshold(memberCount = 1) {
 export function isPredictionVetoed(prediction, memberCount = 1) {
   const votes = Array.isArray(prediction?.vetoUids) ? prediction.vetoUids.length : 0;
   return votes >= getVetoThreshold(memberCount);
+}
+
+export function getVetoGraceInfo(predictions, uid, memberCount = 1, nowMs = Date.now()) {
+  let latestEndMs = 0;
+  for (const p of predictions) {
+    if (p.uid !== uid || !isPredictionVetoed(p, memberCount)) continue;
+    const vetoedMs = timestampToMs(p.vetoedAt) || timestampToMs(p.updatedAt);
+    if (!vetoedMs) continue;
+    const endMs = vetoedMs + VETO_GRACE_MS;
+    if (endMs > latestEndMs) {
+      latestEndMs = endMs;
+    }
+  }
+  const active = latestEndMs > nowMs;
+  const remainingMs = active ? latestEndMs - nowMs : 0;
+  const days = Math.floor(remainingMs / (1000 * 60 * 60 * 24));
+  const hours = Math.floor((remainingMs % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
+  return { active, endsAtMs: latestEndMs, days, hours };
 }
 
 export function getUsedCredits(predictions, uid, memberCount = 1) {
@@ -133,11 +179,11 @@ export function getPotentialPoints(prediction, memberCount = 1) {
   return tier.points;
 }
 
-export function calculateMemberScore(member, predictions, memberCount = 1) {
+export function calculateMemberScore(member, predictions, memberCount = 1, latePenaltyValue = BONUS_POINTS.LATE_PENALTY) {
   const mine = predictions.filter((p) => p.uid === member.uid);
   const activeMine = mine.filter((p) => !isPredictionVetoed(p, memberCount));
   const hitPoints = activeMine.reduce((sum, p) => sum + getPredictionPoints(p, memberCount), 0);
-  const latePenalty = activeMine.length > 0 && !member.lockedInEarly ? BONUS_POINTS.LATE_PENALTY : 0;
+  const latePenalty = activeMine.length > 0 && !member.lockedInEarly ? latePenaltyValue : 0;
   const hits = activeMine.filter((p) => p.status === 'hit').length;
   const missed = activeMine.filter((p) => p.status === 'missed').length;
   const pending = activeMine.filter((p) => p.status === 'pending').length;
@@ -155,6 +201,19 @@ export function calculateMemberScore(member, predictions, memberCount = 1) {
     count: activeMine.length,
     potential: potential + latePenalty,
   };
+}
+
+export function isAttenboroughDeathPick(text, categoryId) {
+  const normalized = (text || '').toLowerCase();
+  if (!/attenborough|attenboro|attenbrough/.test(normalized)) {
+    return false;
+  }
+  if (categoryId === 'death') {
+    return true;
+  }
+  return /\b(die|dies|died|dying|dead|death|pass\s+away|passes\s+away|passed\s+away|passing|rip|r\.i\.p|funeral|obituary|croak|perish)\b/.test(
+    normalized
+  );
 }
 
 export function isBefore2027Lock() {

@@ -11,6 +11,7 @@ import {
   Check,
   Hourglass,
   Lock,
+  Unlock,
 } from 'lucide-react';
 import PredictionBuilder from './components/PredictionBuilder';
 import LeagueBoard from './components/LeagueBoard';
@@ -32,11 +33,22 @@ import {
   subscribeUserLeagues,
   toggleFirestorePredictionReaction,
   toggleFirestorePredictionVeto,
+  updateFirestoreLeague,
   updateFirestoreMember,
   updateFirestorePrediction,
 } from './lib/leagueStore';
-import { generateLeagueCode, get2027Countdown, isBefore2027Lock } from './lib/scoring';
+import {
+  formatPossessive,
+  generateLeagueCode,
+  get2027Countdown,
+  getLeagueLatePenalty,
+  getVetoGraceInfo,
+  getVetoThreshold,
+  isBefore2027Lock,
+} from './lib/scoring';
 import { startViewTransitionSafe } from './lib/modernUi';
+
+const RECOVERY_NUDGE_KEY = 'popculture_2027_dismissed_recovery_nudge';
 
 const AVATAR_CHOICES = [
   '⚡', '🪩', '🎬', '🔥', '💀', '🎵', '🏆', '🔮',
@@ -56,6 +68,13 @@ export default function App() {
   const [fbPredictions, setFbPredictions] = useState([]);
   const [recoveryCode, setRecoveryCode] = useState(() => getSavedRecoveryCode());
   const [copiedRecovery, setCopiedRecovery] = useState(false);
+  const [recoveryNudgeDismissed, setRecoveryNudgeDismissed] = useState(() => {
+    try {
+      return localStorage.getItem(RECOVERY_NUDGE_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
   const [countdown, setCountdown] = useState(() => get2027Countdown());
   const [headerHidden, setHeaderHidden] = useState(false);
   const headerRef = useRef(null);
@@ -259,6 +278,22 @@ export default function App() {
     [members, currentUser]
   );
 
+  const latePenaltyValue = getLeagueLatePenalty(activeLeague);
+  const isEffectivelyLocked = countdown.locked && !activeLeague?.unlocked;
+  const vetoGrace = useMemo(
+    () => getVetoGraceInfo(predictions, currentUser.uid, members.length),
+    [predictions, currentUser.uid, members.length]
+  );
+
+  const handleDismissRecoveryNudge = useCallback(() => {
+    setRecoveryNudgeDismissed(true);
+    try {
+      localStorage.setItem(RECOVERY_NUDGE_KEY, '1');
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
   const switchTab = (nextTab, options = {}) => {
     if (nextTab === activeTab && !options.scrollTargetSelector) return;
     ignoreScrollUntilRef.current = Date.now() + 750;
@@ -365,27 +400,92 @@ export default function App() {
     if (!activeLeague || !prediction || prediction.uid === currentUser.uid) return;
     const existing = Array.isArray(prediction.vetoUids) ? prediction.vetoUids : [];
     const hasVoted = existing.includes(currentUser.uid);
+    const threshold = getVetoThreshold(members.length);
+    const wasVetoed = existing.length >= threshold;
+    const nextVetoUids = hasVoted
+      ? existing.filter((uid) => uid !== currentUser.uid)
+      : [...existing, currentUser.uid];
+    const willBeVetoed = nextVetoUids.length >= threshold;
 
     try {
       if (isFirebaseConfigured) {
-        await toggleFirestorePredictionVeto(activeLeague.id, prediction.id, currentUser.uid, hasVoted);
+        await toggleFirestorePredictionVeto(
+          activeLeague.id,
+          prediction.id,
+          currentUser.uid,
+          hasVoted,
+          { wasVetoed, willBeVetoed }
+        );
       } else {
-        const nextVetoUids = hasVoted
-          ? existing.filter((uid) => uid !== currentUser.uid)
-          : [...existing, currentUser.uid];
         setLocalState((prev) => ({
           ...prev,
           predictionsByLeague: {
             ...prev.predictionsByLeague,
-            [activeLeague.id]: (prev.predictionsByLeague[activeLeague.id] || []).map((p) =>
-              p.id === prediction.id ? { ...p, vetoUids: nextVetoUids } : p
+            [activeLeague.id]: (prev.predictionsByLeague[activeLeague.id] || []).map((p) => {
+              if (p.id !== prediction.id) return p;
+              const nextVetoedAt =
+                willBeVetoed && !wasVetoed
+                  ? Date.now()
+                  : !willBeVetoed && wasVetoed
+                  ? null
+                  : p.vetoedAt ?? null;
+              return { ...p, vetoUids: nextVetoUids, vetoedAt: nextVetoedAt };
+            }),
+          },
+        }));
+      }
+      if (hasVoted) {
+        showToast('Removed your veto vote.');
+      } else if (willBeVetoed && !wasVetoed) {
+        showToast('Pick vetoed! Credits refunded (5-day window to replace after Jan 1).');
+      } else {
+        showToast('Voted to veto as too obvious.');
+      }
+    } catch (err) {
+      showToast(err?.message || 'Could not update veto vote.', 'error');
+    }
+  };
+
+  const handleUpdateLeague = async (patch) => {
+    if (!activeLeague) return;
+    try {
+      if (isFirebaseConfigured) {
+        await updateFirestoreLeague(activeLeague.id, patch);
+      } else {
+        setLocalState((prev) => ({
+          ...prev,
+          leagues: prev.leagues.map((l) =>
+            l.id === activeLeague.id ? { ...l, ...patch } : l
+          ),
+        }));
+      }
+      showToast('League settings updated!');
+    } catch (err) {
+      showToast(err?.message || 'Could not update league settings.', 'error');
+      throw err;
+    }
+  };
+
+  const handleSaveReceiptTheme = async (nextThemeId) => {
+    if (!activeLeague || !nextThemeId) return;
+    try {
+      if (isFirebaseConfigured) {
+        await updateFirestoreMember(activeLeague.id, currentUser.uid, {
+          receiptTheme: nextThemeId,
+        });
+      } else {
+        setLocalState((prev) => ({
+          ...prev,
+          membersByLeague: {
+            ...prev.membersByLeague,
+            [activeLeague.id]: (prev.membersByLeague[activeLeague.id] || []).map((m) =>
+              m.uid === currentUser.uid ? { ...m, receiptTheme: nextThemeId } : m
             ),
           },
         }));
       }
-      showToast(hasVoted ? 'Removed your veto vote.' : 'Voted to veto as too obvious.');
-    } catch (err) {
-      showToast(err?.message || 'Could not update veto vote.', 'error');
+    } catch {
+      // Non-fatal: theme still switches locally
     }
   };
 
@@ -445,7 +545,7 @@ export default function App() {
   };
 
   const handleClearPredictions = async () => {
-    if (!activeLeague || countdown.locked) return;
+    if (!activeLeague || isEffectivelyLocked) return;
     const mine = predictions.filter((p) => p.uid === currentUser.uid);
     if (mine.length === 0) return;
 
@@ -642,11 +742,18 @@ export default function App() {
       localStorage.setItem('popculture_2027_display_name', cleanName);
       localStorage.setItem('popculture_2027_avatar_emoji', profileEmoji);
       setFbUser((prev) => ({ ...prev, displayName: cleanName, avatarEmoji: profileEmoji }));
-      if (activeLeague) {
-        await updateFirestoreMember(activeLeague.id, currentUser.uid, {
-          displayName: cleanName,
-          avatarEmoji: profileEmoji,
-        });
+      const targetLeagueIds = Array.from(
+        new Set([...fbLeagues.map((l) => l.id), activeLeague?.id].filter(Boolean))
+      );
+      if (targetLeagueIds.length > 0) {
+        await Promise.all(
+          targetLeagueIds.map((lid) =>
+            updateFirestoreMember(lid, currentUser.uid, {
+              displayName: cleanName,
+              avatarEmoji: profileEmoji,
+            })
+          )
+        );
       }
     } else {
       setLocalState((prev) => {
@@ -765,20 +872,28 @@ export default function App() {
         {activeTab !== 'receipt' && (
           <div
             className={`mb-5 px-3.5 py-2 rounded-2xl border flex items-center justify-between gap-2 text-[11px] sm:text-xs font-mono-receipt ${
-              countdown.locked
+              countdown.locked && activeLeague?.unlocked
+                ? 'bg-amber-500/10 border-amber-400/35 text-amber-200'
+                : isEffectivelyLocked
                 ? 'bg-rose-500/10 border-rose-500/30 text-rose-200'
                 : 'bg-[#c8ff00]/10 border-[#c8ff00]/30 text-[#e8ff8a]'
             }`}
           >
             <div className="flex items-center gap-1.5 font-bold min-w-0 truncate">
-              {countdown.locked ? (
+              {countdown.locked && activeLeague?.unlocked ? (
+                <Unlock size={13} className="text-amber-300 shrink-0" />
+              ) : isEffectivelyLocked ? (
                 <Lock size={13} className="text-rose-400 shrink-0" />
               ) : (
                 <Hourglass size={13} className="text-[#c8ff00] shrink-0" />
               )}
               <span className="truncate">
-                {countdown.locked ? (
-                  '2027 slips locked — watch the chaos unfold'
+                {countdown.locked && activeLeague?.unlocked ? (
+                  'Unlocked by host — slips open'
+                ) : isEffectivelyLocked ? (
+                  vetoGrace.active
+                    ? `Slips locked · ${vetoGrace.days}d ${vetoGrace.hours}h veto grace`
+                    : '2027 slips locked — watch the chaos unfold'
                 ) : countdown.days > 0 ? (
                   `${countdown.days}d ${countdown.hours}h — what you waiting for?`
                 ) : (
@@ -786,9 +901,9 @@ export default function App() {
                 )}
               </span>
             </div>
-            {!countdown.locked && (
+            {!countdown.locked && latePenaltyValue < 0 && (
               <span className="shrink-0 px-2 py-0.5 rounded-full bg-rose-500/15 border border-rose-500/30 text-[10px] font-bold text-rose-300 whitespace-nowrap">
-                −1<span className="hidden sm:inline"> pt</span> if late
+                −{Math.abs(latePenaltyValue)}<span className="hidden sm:inline"> pt</span> if late
               </span>
             )}
           </div>
@@ -849,7 +964,11 @@ export default function App() {
               currentUser={currentUser}
               memberCount={members.length}
               leagueName={activeLeague?.name || ''}
-              isLocked={countdown.locked}
+              isLocked={isEffectivelyLocked}
+              vetoGrace={vetoGrace}
+              showRecoveryNudge={isFirebaseConfigured && !recoveryNudgeDismissed && Boolean(recoveryCode)}
+              onOpenProfile={openProfileDialog}
+              onDismissRecoveryNudge={handleDismissRecoveryNudge}
               onAddPrediction={handleAddPrediction}
               onEditPrediction={handleUpdatePrediction}
               onDeletePrediction={handleDeletePrediction}
@@ -869,6 +988,7 @@ export default function App() {
               predictions={predictions}
               currentUser={currentUser}
               onUpdatePrediction={handleUpdatePrediction}
+              onUpdateLeague={handleUpdateLeague}
               onToggleVeto={handleToggleVeto}
               onToggleReaction={handleToggleReaction}
               onOpenMemberReceipt={(member) => setReceiptMember(member)}
@@ -899,6 +1019,9 @@ export default function App() {
                 predictions={predictions}
                 league={activeLeague}
                 memberCount={members.length}
+                latePenaltyValue={latePenaltyValue}
+                canSaveTheme
+                onSaveTheme={handleSaveReceiptTheme}
               />
             </div>
           )}
@@ -1129,7 +1252,7 @@ export default function App() {
       <ModernDialog
         open={Boolean(receiptMember)}
         onClose={() => setReceiptMember(null)}
-        title={receiptMember ? `${receiptMember.displayName}'s 2027 Receipt` : 'Receipt'}
+        title={receiptMember ? `${formatPossessive(receiptMember.displayName)} 2027 Receipt` : 'Receipt'}
         subtitle="Preview or download this player's 2027 prediction receipt."
       >
         <ReceiptShareCard
@@ -1137,6 +1260,9 @@ export default function App() {
           predictions={predictions}
           league={activeLeague}
           memberCount={members.length}
+          latePenaltyValue={latePenaltyValue}
+          canSaveTheme={Boolean(receiptMember && receiptMember.uid === currentUser.uid)}
+          onSaveTheme={handleSaveReceiptTheme}
         />
       </ModernDialog>
 

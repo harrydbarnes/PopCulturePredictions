@@ -13,16 +13,24 @@ import {
   LogIn,
   Link2,
   Ban,
+  Settings,
+  Info,
+  Lock,
+  Unlock,
 } from 'lucide-react';
 import {
   CATEGORIES,
   CONFIDENCE_TIERS,
   REACTION_TYPES,
   calculateMemberScore,
+  getLeagueLatePenalty,
   getPredictionPoints,
   getVetoThreshold,
   isPredictionVetoed,
 } from '../lib/scoring';
+import ModernDialog from './ModernDialog';
+
+const SELF_SCORE_NOTICE_KEY = 'popculture_2027_seen_self_score_notice';
 
 export default function LeagueBoard({
   league,
@@ -32,6 +40,7 @@ export default function LeagueBoard({
   predictions,
   currentUser,
   onUpdatePrediction,
+  onUpdateLeague,
   onToggleVeto,
   onToggleReaction,
   onOpenMemberReceipt,
@@ -43,10 +52,22 @@ export default function LeagueBoard({
   const [copiedLink, setCopiedLink] = useState(false);
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [memberFilter, setMemberFilter] = useState('all');
+  const [rulesOpen, setRulesOpen] = useState(false);
+
+  // Host League Settings dialog
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [editLeagueName, setEditLeagueName] = useState('');
+  const [editUnlocked, setEditUnlocked] = useState(false);
+  const [editLatePenalty, setEditLatePenalty] = useState(-1);
+  const [savingSettings, setSavingSettings] = useState(false);
+
+  // One-time self-scoring notice for non-host players
+  const [pendingSelfScore, setPendingSelfScore] = useState(null);
 
   const isHost = league?.createdBy === currentUser?.uid;
   const memberCount = members.length;
   const vetoThreshold = getVetoThreshold(memberCount);
+  const latePenaltyValue = getLeagueLatePenalty(league);
 
   const memberNameByUid = useMemo(() => {
     const map = new Map();
@@ -58,10 +79,10 @@ export default function LeagueBoard({
     return members
       .map((member) => ({
         ...member,
-        score: calculateMemberScore(member, predictions, memberCount),
+        score: calculateMemberScore(member, predictions, memberCount, latePenaltyValue),
       }))
       .sort((a, b) => b.score.total - a.score.total || b.score.hits - a.score.hits);
-  }, [members, predictions, memberCount]);
+  }, [members, predictions, memberCount, latePenaltyValue]);
 
   const filteredPredictions = useMemo(() => {
     return predictions.filter((p) => {
@@ -70,6 +91,32 @@ export default function LeagueBoard({
       return true;
     });
   }, [predictions, categoryFilter, memberFilter]);
+
+  const openHostSettings = () => {
+    setEditLeagueName(league?.name || '');
+    setEditUnlocked(Boolean(league?.unlocked));
+    setEditLatePenalty(latePenaltyValue);
+    setSettingsOpen(true);
+  };
+
+  const handleSaveSettings = async (e) => {
+    e.preventDefault();
+    const cleanName = editLeagueName.trim();
+    if (!cleanName || savingSettings) return;
+    setSavingSettings(true);
+    try {
+      await onUpdateLeague?.({
+        name: cleanName,
+        unlocked: Boolean(editUnlocked),
+        latePenaltyOverride: Number(editLatePenalty),
+      });
+      setSettingsOpen(false);
+    } catch {
+      // Toast handled by parent
+    } finally {
+      setSavingSettings(false);
+    }
+  };
 
   const handleCopyCode = async () => {
     if (!league?.code) return;
@@ -96,8 +143,41 @@ export default function LeagueBoard({
     }
   };
 
+  const applyScoreAction = (pred, patch) => {
+    onUpdatePrediction(pred.id, patch);
+  };
+
+  const guardSelfScore = (pred, patch) => {
+    const isSelfNonHost = !isHost && pred.uid === currentUser.uid;
+    if (isSelfNonHost) {
+      let seen = false;
+      try {
+        seen = localStorage.getItem(SELF_SCORE_NOTICE_KEY) === '1';
+      } catch {
+        seen = false;
+      }
+      if (!seen) {
+        setPendingSelfScore({ pred, patch });
+        return;
+      }
+    }
+    applyScoreAction(pred, patch);
+  };
+
+  const confirmSelfScoreNotice = () => {
+    try {
+      localStorage.setItem(SELF_SCORE_NOTICE_KEY, '1');
+    } catch {
+      // Ignore storage errors
+    }
+    if (pendingSelfScore) {
+      applyScoreAction(pendingSelfScore.pred, pendingSelfScore.patch);
+      setPendingSelfScore(null);
+    }
+  };
+
   const cycleStatus = (pred, nextStatus) => {
-    onUpdatePrediction(pred.id, {
+    guardSelfScore(pred, {
       status: nextStatus,
       loneWolf: nextStatus === 'hit' ? pred.loneWolf : false,
     });
@@ -105,7 +185,7 @@ export default function LeagueBoard({
 
   const toggleLoneWolf = (pred) => {
     if (pred.status !== 'hit') return;
-    onUpdatePrediction(pred.id, { loneWolf: !pred.loneWolf });
+    guardSelfScore(pred, { loneWolf: !pred.loneWolf });
   };
 
   return (
@@ -113,12 +193,19 @@ export default function LeagueBoard({
       {/* League Header Banner */}
       <section className="squircle bg-gradient-to-r from-[#161627] via-[#1b142c] to-[#121a2a] border border-white/10 p-6 flex flex-wrap items-center justify-between gap-4">
         <div className="min-w-0">
-          <div className="flex items-center gap-2 text-xs font-mono-receipt uppercase tracking-widest text-[#c8ff00]">
+          <div className="flex flex-wrap items-center gap-2 text-xs font-mono-receipt uppercase tracking-widest text-[#c8ff00]">
             <Users size={14} />
-            Active 2027 League ({members.length} Players)
+            <span>
+              Active 2027 League ({members.length} {members.length === 1 ? 'Player' : 'Players'})
+            </span>
+            {league?.unlocked && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-400/20 border border-amber-400/40 text-amber-200 text-[10px] font-bold">
+                <Unlock size={10} /> Unlocked
+              </span>
+            )}
           </div>
-          {leagues.length > 1 && onSelectLeague ? (
-            <div className="mt-1.5 flex items-center gap-2">
+          <div className="mt-1 flex items-center gap-2">
+            {leagues.length > 1 && onSelectLeague ? (
               <select
                 aria-label="Switch active league"
                 value={league?.id || ''}
@@ -131,12 +218,23 @@ export default function LeagueBoard({
                   </option>
                 ))}
               </select>
-            </div>
-          ) : (
-            <h2 className="font-display text-2xl sm:text-3xl font-extrabold text-white mt-1 truncate">
-              {league?.name || '2027 League'}
-            </h2>
-          )}
+            ) : (
+              <h2 className="font-display text-lg sm:text-2xl leading-tight font-extrabold text-white break-words min-w-0">
+                {league?.name || '2027 League'}
+              </h2>
+            )}
+            {isHost && onUpdateLeague && (
+              <button
+                type="button"
+                onClick={openHostSettings}
+                aria-label="League settings"
+                title="League settings (rename, unlock, late penalty)"
+                className="shrink-0 p-2 rounded-xl bg-white/5 hover:bg-white/15 border border-white/10 text-slate-300 hover:text-white transition-colors"
+              >
+                <Settings size={16} />
+              </button>
+            )}
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
@@ -189,13 +287,47 @@ export default function LeagueBoard({
         {/* Leaderboard */}
         <section className="lg:col-span-5 squircle bg-[#12121d] border border-white/10 p-6">
           <div className="mb-4">
-            <div className="flex items-center gap-2">
-              <Trophy size={18} className="text-[#c8ff00]" />
-              <h3 className="font-display text-xl font-extrabold text-white">Leaderboard</h3>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Trophy size={18} className="text-[#c8ff00]" />
+                <h3 className="font-display text-xl font-extrabold text-white">Leaderboard</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setRulesOpen((prev) => !prev)}
+                aria-expanded={rulesOpen}
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full border text-[11px] font-bold transition-colors ${
+                  rulesOpen
+                    ? 'bg-[#c8ff00]/15 border-[#c8ff00]/40 text-[#c8ff00]'
+                    : 'bg-white/5 hover:bg-white/10 border-white/10 text-slate-300'
+                }`}
+              >
+                <Info size={12} className="text-[#c8ff00]" />
+                Rules
+              </button>
             </div>
             <p className="text-xs font-mono-receipt text-slate-400 mt-1">
-              Lone Wolf +2 · Late −1
+              Lone Wolf +2 · Late {latePenaltyValue === 0 ? '0' : `−${Math.abs(latePenaltyValue)}`}
             </p>
+            {rulesOpen && (
+              <div className="mt-3 p-3.5 rounded-xl bg-black/40 border border-white/15 space-y-2 text-xs text-slate-300 leading-relaxed">
+                <p>
+                  <span className="font-bold text-amber-300">Lone Wolf (+2 pts):</span> Bonus when your pick hits and nobody else in the league made the same call.
+                </p>
+                <p>
+                  <span className="font-bold text-rose-300">Too Obvious veto:</span> A majority of other players can veto a pick (0 pts, credits refunded). After Jan 1, you get a 5-day grace window to replace it free.
+                </p>
+                <p>
+                  <span className="font-bold text-slate-100">
+                    Late penalty ({latePenaltyValue === 0 ? '0 pts' : `−${Math.abs(latePenaltyValue)} ${Math.abs(latePenaltyValue) === 1 ? 'pt' : 'pts'}`}):
+                  </span>{' '}
+                  Default deduction for locking in after Jan 1. Host can unlock slips or change the deduction in settings.
+                </p>
+                <p>
+                  <span className="font-bold text-emerald-300">Honour system scoring:</span> Players can mark their own picks, and the host can override outcomes anytime.
+                </p>
+              </div>
+            )}
           </div>
 
           <ol className="space-y-2.5">
@@ -227,7 +359,7 @@ export default function LeagueBoard({
                         )}
                       </div>
                       <p className="text-xs text-slate-400">
-                        {member.score.hits} hits · {member.score.pending} pending · {member.score.count} picks
+                        {member.score.hits} {member.score.hits === 1 ? 'hit' : 'hits'} · {member.score.pending} pending · {member.score.count} {member.score.count === 1 ? 'pick' : 'picks'}
                       </p>
                     </div>
                   </div>
@@ -237,7 +369,9 @@ export default function LeagueBoard({
                       <div className="font-mono-receipt text-lg font-extrabold text-[#c8ff00] leading-none">
                         {member.score.total}
                       </div>
-                      <div className="text-[10px] uppercase text-slate-500">pts</div>
+                      <div className="text-[10px] uppercase text-slate-500">
+                        {Math.abs(member.score.total) === 1 ? 'pt' : 'pts'}
+                      </div>
                     </div>
                     <button
                       type="button"
@@ -276,34 +410,46 @@ export default function LeagueBoard({
             </select>
           </div>
 
-          {/* Emoji Category Filter Bar */}
-          <div className="no-scrollbar flex gap-2 overflow-x-auto snap-x pb-2 mb-4">
-            <button
-              type="button"
-              onClick={() => setCategoryFilter('all')}
-              className={`snap-start shrink-0 min-h-[38px] px-3.5 py-1.5 rounded-full text-xs font-bold border transition-colors ${
-                categoryFilter === 'all'
-                  ? 'bg-white text-black border-white'
-                  : 'bg-white/5 text-slate-300 border-white/10 hover:bg-white/10'
-              }`}
-            >
-              All ({predictions.length})
-            </button>
-            {CATEGORIES.map((cat) => (
+          {/* Emoji Category Filter Bar with right-edge scroll fade */}
+          <div className="relative mb-3">
+            <div className="no-scrollbar flex gap-2 overflow-x-auto snap-x pb-2 pr-8">
               <button
-                key={cat.id}
                 type="button"
-                onClick={() => setCategoryFilter(cat.id)}
+                onClick={() => setCategoryFilter('all')}
                 className={`snap-start shrink-0 min-h-[38px] px-3.5 py-1.5 rounded-full text-xs font-bold border transition-colors ${
-                  categoryFilter === cat.id
-                    ? 'bg-[#c8ff00] text-black border-[#c8ff00]'
+                  categoryFilter === 'all'
+                    ? 'bg-white text-black border-white'
                     : 'bg-white/5 text-slate-300 border-white/10 hover:bg-white/10'
                 }`}
               >
-                {cat.emoji} {cat.label}
+                All ({predictions.length})
               </button>
-            ))}
+              {CATEGORIES.map((cat) => (
+                <button
+                  key={cat.id}
+                  type="button"
+                  onClick={() => setCategoryFilter(cat.id)}
+                  className={`snap-start shrink-0 min-h-[38px] px-3.5 py-1.5 rounded-full text-xs font-bold border transition-colors ${
+                    categoryFilter === cat.id
+                      ? 'bg-[#c8ff00] text-black border-[#c8ff00]'
+                      : 'bg-white/5 text-slate-300 border-white/10 hover:bg-white/10'
+                  }`}
+                >
+                  {cat.emoji} {cat.label}
+                </button>
+              ))}
+            </div>
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-y-0 right-0 w-10 bg-gradient-to-l from-[#12121d] to-transparent"
+            />
           </div>
+
+          {memberCount > 1 && (
+            <p className="text-[11px] text-slate-400 mb-3">
+              Tap <span className="font-semibold text-slate-200">Too Obvious</span> to vote to veto ({vetoThreshold} {vetoThreshold === 1 ? 'vote' : 'votes'} needed · credits refunded).
+            </p>
+          )}
 
           {filteredPredictions.length === 0 ? (
             <p className="text-sm text-slate-400 text-center py-8">
@@ -343,7 +489,7 @@ export default function LeagueBoard({
                           </span>
                           {vetoed ? (
                             <span className="inline-flex items-center gap-1 font-mono-receipt font-bold text-rose-400">
-                              <Ban size={12} /> Vetoed · Too Obvious
+                              <Ban size={12} /> Vetoed · Credits refunded
                             </span>
                           ) : (
                             earned > 0 && (
@@ -455,13 +601,19 @@ export default function LeagueBoard({
                             aria-pressed={hasVotedVeto}
                             title={`Majority (${vetoThreshold}) vetoes this pick as too obvious`}
                             className={`ml-auto inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold transition-colors ${
-                              hasVotedVeto
-                                ? 'bg-rose-500/25 text-rose-200 border border-rose-500/50'
+                              vetoed
+                                ? 'bg-rose-500/30 text-rose-200 border border-rose-500/60'
+                                : hasVotedVeto
+                                ? 'bg-amber-500/20 text-amber-200 border border-amber-400/45'
                                 : 'bg-white/5 text-slate-300 border border-white/10 hover:bg-rose-500/15 hover:text-rose-200'
                             }`}
                           >
                             <Ban size={13} />
-                            {hasVotedVeto ? 'Vetoed' : 'Too Obvious'}
+                            {vetoed
+                              ? 'Vetoed'
+                              : hasVotedVeto
+                              ? 'Veto voted'
+                              : 'Too Obvious'}
                             <span className="font-mono-receipt text-[11px] opacity-80">
                               ({vetoUids.length}/{vetoThreshold})
                             </span>
@@ -476,6 +628,120 @@ export default function LeagueBoard({
           )}
         </section>
       </div>
+
+      {/* Host League Settings Modal */}
+      <ModernDialog
+        open={settingsOpen}
+        onClose={() => {
+          if (!savingSettings) setSettingsOpen(false);
+        }}
+        title="League Settings"
+        subtitle="Host controls for your 2027 league name, lock status, and late penalty."
+      >
+        <form onSubmit={handleSaveSettings} className="space-y-4">
+          <div>
+            <label htmlFor="settings-league-name" className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
+              League Name
+            </label>
+            <input
+              id="settings-league-name"
+              type="text"
+              required
+              maxLength={60}
+              value={editLeagueName}
+              onChange={(e) => setEditLeagueName(e.target.value)}
+              className="w-full px-4 py-2.5 rounded-xl bg-black/40 border border-white/15 text-base sm:text-sm text-white focus:outline-none focus:border-[#c8ff00]"
+            />
+          </div>
+
+          <div className="p-3.5 rounded-xl bg-black/35 border border-white/10 flex items-center justify-between gap-3">
+            <div>
+              <p className="text-sm font-bold text-white flex items-center gap-1.5">
+                {editUnlocked ? (
+                  <Unlock size={14} className="text-amber-300" />
+                ) : (
+                  <Lock size={14} className="text-[#c8ff00]" />
+                )}
+                {editUnlocked ? 'Slips manually unlocked' : 'Auto-lock at Jan 1 deadline'}
+              </p>
+              <p className="text-xs text-slate-400 mt-0.5">
+                {editUnlocked
+                  ? 'Players can still add or edit picks after Jan 1.'
+                  : 'Picks lock automatically on 1 Jan 2027 (5-day veto grace still applies).'}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setEditUnlocked((prev) => !prev)}
+              className={`shrink-0 px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors ${
+                editUnlocked
+                  ? 'bg-amber-400 text-black border-amber-300'
+                  : 'bg-white/10 text-white border-white/15 hover:bg-white/15'
+              }`}
+            >
+              {editUnlocked ? 'Re-lock' : 'Unlock'}
+            </button>
+          </div>
+
+          <div>
+            <label htmlFor="settings-late-penalty" className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
+              Late Lock-In Deduction
+            </label>
+            <select
+              id="settings-late-penalty"
+              value={editLatePenalty}
+              onChange={(e) => setEditLatePenalty(Number(e.target.value))}
+              className="w-full px-4 py-2.5 rounded-xl bg-black/40 border border-white/15 text-base sm:text-sm text-white focus:outline-none focus:border-[#c8ff00]"
+            >
+              <option value={0}>0 pts (no deduction)</option>
+              <option value={-1}>−1 pt (default)</option>
+              <option value={-2}>−2 pts</option>
+              <option value={-3}>−3 pts</option>
+              <option value={-4}>−4 pts</option>
+              <option value={-5}>−5 pts</option>
+              <option value={-10}>−10 pts (harsh!)</option>
+            </select>
+          </div>
+
+          <button
+            type="submit"
+            disabled={savingSettings || !editLeagueName.trim()}
+            className="w-full py-3 rounded-xl bg-[#c8ff00] hover:bg-[#d8ff4d] disabled:opacity-50 text-black font-display font-extrabold text-sm"
+          >
+            {savingSettings ? 'Saving...' : 'Save Settings'}
+          </button>
+        </form>
+      </ModernDialog>
+
+      {/* One-time Self-Scoring Notice Modal */}
+      <ModernDialog
+        open={Boolean(pendingSelfScore)}
+        onClose={() => setPendingSelfScore(null)}
+        title="Heads up — honour system!"
+        subtitle="A quick note before you mark your own prediction."
+      >
+        <div className="space-y-4">
+          <p className="text-sm text-slate-300 leading-relaxed">
+            You can mark your own picks as <span className="font-bold text-white">Hit</span>, <span className="font-bold text-white">Missed</span>, or <span className="font-bold text-amber-300">Lone Wolf</span> — and your league host can override any outcome if it gets a bit cheeky.
+          </p>
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setPendingSelfScore(null)}
+              className="flex-1 min-h-[44px] px-4 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-200 font-bold text-sm"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={confirmSelfScoreNotice}
+              className="flex-1 min-h-[44px] px-4 py-2.5 rounded-xl bg-[#c8ff00] hover:bg-[#d8ff4d] text-black font-display font-extrabold text-sm"
+            >
+              Got it, mark it
+            </button>
+          </div>
+        </div>
+      </ModernDialog>
     </div>
   );
 }

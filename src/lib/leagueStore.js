@@ -268,12 +268,17 @@ export async function joinFirestoreLeagueByCode({ code, user }) {
   return { id: leagueId, ...leagueDoc.data() };
 }
 
+export async function updateFirestoreLeague(leagueId, patch) {
+  return updateDoc(doc(db, 'leagues', leagueId), patch);
+}
+
 export async function addFirestorePrediction(leagueId, prediction) {
   return addDoc(collection(db, 'leagues', leagueId, 'predictions'), {
     ...prediction,
     status: 'pending',
     loneWolf: false,
     vetoUids: [],
+    vetoedAt: null,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });
@@ -286,11 +291,23 @@ export async function updateFirestorePrediction(leagueId, predictionId, patch) {
   });
 }
 
-export async function toggleFirestorePredictionVeto(leagueId, predictionId, uid, hasVoted) {
-  return updateDoc(doc(db, 'leagues', leagueId, 'predictions', predictionId), {
+export async function toggleFirestorePredictionVeto(
+  leagueId,
+  predictionId,
+  uid,
+  hasVoted,
+  { wasVetoed = false, willBeVetoed = false } = {}
+) {
+  const payload = {
     vetoUids: hasVoted ? arrayRemove(uid) : arrayUnion(uid),
     updatedAt: serverTimestamp(),
-  });
+  };
+  if (willBeVetoed && !wasVetoed) {
+    payload.vetoedAt = serverTimestamp();
+  } else if (!willBeVetoed && wasVetoed) {
+    payload.vetoedAt = null;
+  }
+  return updateDoc(doc(db, 'leagues', leagueId, 'predictions', predictionId), payload);
 }
 
 export async function toggleFirestorePredictionReaction(leagueId, predictionId, reactionKey, uid, hasReacted) {

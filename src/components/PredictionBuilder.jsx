@@ -1,15 +1,17 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Plus, Sparkles, Trash2, CheckCircle2, XCircle, Clock, Flame, Ban, Pencil, Check, X, Lock } from 'lucide-react';
+import { Plus, Sparkles, Trash2, CheckCircle2, XCircle, Clock, Flame, Ban, Pencil, Check, X, Lock, KeyRound } from 'lucide-react';
 import {
   CATEGORIES,
   CONFIDENCE_TIERS,
   MAX_SLIP_CREDITS,
+  formatPossessive,
   getCategoryById,
   getPredictionPoints,
   getUsedCredits,
+  isAttenboroughDeathPick,
   isPredictionVetoed,
 } from '../lib/scoring';
-import AttenboroughShameModal, { isAttenboroughDeathPick } from './AttenboroughShameModal';
+import AttenboroughShameModal from './AttenboroughShameModal';
 import ModernDialog from './ModernDialog';
 
 const PROMPTS_2027 = [
@@ -29,6 +31,10 @@ export default function PredictionBuilder({
   memberCount = 1,
   leagueName = '',
   isLocked = false,
+  vetoGrace = { active: false, days: 0, hours: 0 },
+  showRecoveryNudge = false,
+  onOpenProfile,
+  onDismissRecoveryNudge,
   onAddPrediction,
   onEditPrediction,
   onDeletePrediction,
@@ -42,6 +48,8 @@ export default function PredictionBuilder({
   const [shameStep, setShameStep] = useState(-1);
   const [editingId, setEditingId] = useState(null);
   const [editText, setEditText] = useState('');
+  const [editCategoryId, setEditCategoryId] = useState('music');
+  const [editTier, setEditTier] = useState('bold');
   const [savingEdit, setSavingEdit] = useState(false);
   const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
   const [clearing, setClearing] = useState(false);
@@ -58,14 +66,15 @@ export default function PredictionBuilder({
   const selectedTier = CONFIDENCE_TIERS[tier] || CONFIDENCE_TIERS.safe;
   const selectedTierCost = selectedTier.cost || 1;
   const canAffordSelectedTier = remainingCredits >= selectedTierCost;
-  const showPreview = !isLocked && canAffordSelectedTier && remainingCredits > 0;
+  const canAddPick = !isLocked || Boolean(vetoGrace?.active);
+  const showPreview = canAddPick && canAffordSelectedTier && remainingCredits > 0;
   const afterSubmitCredits = Math.max(0, remainingCredits - selectedTierCost);
   const usedPercent = Math.min(100, (usedCredits / MAX_SLIP_CREDITS) * 100);
   const previewPercent = showPreview
     ? Math.min(100 - usedPercent, (selectedTierCost / MAX_SLIP_CREDITS) * 100)
     : 0;
   const hitsZero = showPreview && afterSubmitCredits === 0;
-  const showFloatingBudget = !isLocked && budgetOutOfView && composerInView;
+  const showFloatingBudget = canAddPick && budgetOutOfView && composerInView;
 
   // Auto-step-down to highest affordable tier if remaining credits drop below current selection
   useEffect(() => {
@@ -115,7 +124,7 @@ export default function PredictionBuilder({
   const handleSubmit = async (e) => {
     e.preventDefault();
     const trimmed = text.trim();
-    if (!trimmed || submitting || isLocked) return;
+    if (!trimmed || submitting || !canAddPick) return;
 
     if (isAttenboroughDeathPick(trimmed, selectedCategory.id)) {
       setShameStep(0);
@@ -142,6 +151,8 @@ export default function PredictionBuilder({
     if (isLocked) return;
     setEditingId(pred.id);
     setEditText(pred.text);
+    setEditCategoryId(pred.category || 'wildcard');
+    setEditTier(pred.tier || 'bold');
   };
 
   const cancelEditing = () => {
@@ -152,17 +163,28 @@ export default function PredictionBuilder({
   const handleSaveEdit = async (pred) => {
     const trimmed = editText.trim();
     if (!trimmed || savingEdit || isLocked) return;
-    if (isAttenboroughDeathPick(trimmed, pred.category)) {
+    if (isAttenboroughDeathPick(trimmed, editCategoryId)) {
       setShameStep(0);
       return;
     }
-    if (trimmed === pred.text) {
+    const nextCat = getCategoryById(editCategoryId);
+    const oldCost = CONFIDENCE_TIERS[pred.tier]?.cost || 1;
+    const nextCost = CONFIDENCE_TIERS[editTier]?.cost || 1;
+    if (nextCost > remainingCredits + oldCost) {
+      return;
+    }
+    if (trimmed === pred.text && editCategoryId === pred.category && editTier === pred.tier) {
       cancelEditing();
       return;
     }
     setSavingEdit(true);
     try {
-      await onEditPrediction?.(pred.id, { text: trimmed });
+      await onEditPrediction?.(pred.id, {
+        text: trimmed,
+        category: nextCat.id,
+        emoji: nextCat.emoji,
+        tier: editTier,
+      });
       cancelEditing();
     } finally {
       setSavingEdit(false);
@@ -210,6 +232,14 @@ export default function PredictionBuilder({
           </span>
         </div>
 
+        {/* 5-day post-deadline veto grace banner */}
+        {isLocked && vetoGrace?.active && (
+          <div className="mb-4 p-3 rounded-xl bg-amber-500/15 border border-amber-400/40 text-amber-100 text-xs leading-snug">
+            <span className="font-bold text-amber-300">5-day veto replacement window:</span>{' '}
+            {vetoGrace.days}d {vetoGrace.hours}h left to replace your vetoed pick with no extra penalty.
+          </div>
+        )}
+
         {/* Credits Budget Bar */}
         <div ref={budgetCardRef} className="mb-5 p-3.5 rounded-xl bg-black/35 border border-white/10">
           <div className="flex items-center justify-between gap-2 text-xs font-mono-receipt mb-2">
@@ -248,7 +278,7 @@ export default function PredictionBuilder({
             )}
           </div>
           <p className="text-[11px] text-slate-400 mt-2">
-            {isLocked
+            {!canAddPick
               ? 'Slips are locked for 2027.'
               : remainingCredits === 0
               ? 'Slip full! Delete a pick to free up credits.'
@@ -377,10 +407,10 @@ export default function PredictionBuilder({
 
           <button
             type="submit"
-            disabled={!text.trim() || submitting || !canAffordSelectedTier || isLocked}
+            disabled={!text.trim() || submitting || !canAffordSelectedTier || !canAddPick}
             className="w-full py-3.5 px-3 sm:px-4 rounded-xl bg-[#c8ff00] hover:bg-[#d8ff4d] disabled:opacity-40 text-black font-display font-extrabold text-[13px] sm:text-base flex items-center justify-center gap-1.5 whitespace-nowrap transition-all active:scale-[0.99]"
           >
-            {isLocked ? (
+            {!canAddPick ? (
               <>
                 <Lock size={17} strokeWidth={2.5} />
                 2027 Slip Locked
@@ -391,7 +421,9 @@ export default function PredictionBuilder({
               <>
                 <Plus size={17} strokeWidth={3} className="shrink-0" />
                 <span className="tabular-nums">
-                  Add Pick · −{selectedTierCost}cr ({afterSubmitCredits} cr left)
+                  {isLocked && vetoGrace?.active
+                    ? `Replace (−${selectedTierCost}cr · ${afterSubmitCredits} cr left)`
+                    : `Add Pick · −${selectedTierCost}cr (${afterSubmitCredits} cr left)`}
                 </span>
               </>
             )}
@@ -478,7 +510,7 @@ export default function PredictionBuilder({
               Your 2027 Lineup ({myPredictions.length})
             </span>
             <h2 className="font-display text-2xl font-extrabold text-white mt-0.5">
-              {currentUser.displayName}&apos;s Picks
+              {formatPossessive(currentUser.displayName)} Picks
             </h2>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -502,6 +534,38 @@ export default function PredictionBuilder({
           </div>
         </div>
 
+        {/* One-time dismissible Recovery Code nudge */}
+        {showRecoveryNudge && myPredictions.length > 0 && (
+          <div className="mb-4 p-3.5 rounded-2xl bg-[#c8ff00]/10 border border-[#c8ff00]/30 flex items-center justify-between gap-3">
+            <div className="flex items-start gap-2.5 min-w-0">
+              <KeyRound size={16} className="text-[#c8ff00] shrink-0 mt-0.5" />
+              <p className="text-xs text-slate-200 leading-snug">
+                <span className="font-bold text-white">Don&apos;t lose your 2027 slip:</span> save your recovery code in case your browser clears or you switch phones.
+              </p>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  onOpenProfile?.();
+                  onDismissRecoveryNudge?.();
+                }}
+                className="px-2.5 py-1.5 rounded-lg bg-[#c8ff00] hover:bg-[#d8ff4d] text-black text-xs font-bold whitespace-nowrap"
+              >
+                View code
+              </button>
+              <button
+                type="button"
+                onClick={() => onDismissRecoveryNudge?.()}
+                aria-label="Dismiss recovery code tip"
+                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10"
+              >
+                <X size={14} />
+              </button>
+            </div>
+          </div>
+        )}
+
         {myPredictions.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-white/15 p-10 text-center text-slate-400">
             <p className="text-lg font-semibold text-white mb-1">Your 2027 receipt is empty</p>
@@ -516,114 +580,181 @@ export default function PredictionBuilder({
               const tierInfo = CONFIDENCE_TIERS[pred.tier] || CONFIDENCE_TIERS.safe;
               const vetoed = isPredictionVetoed(pred, memberCount);
               const earned = getPredictionPoints(pred, memberCount);
+              const editAvailableCredits = remainingCredits + (tierInfo.cost || 1);
+              const isEditing = editingId === pred.id;
               return (
                 <li
                   key={pred.id}
-                  className={`group flex items-start gap-3.5 p-4 rounded-2xl border transition-colors ${
+                  className={`group p-4 rounded-2xl border transition-colors ${
+                    isEditing ? '' : 'flex items-start gap-3.5'
+                  } ${
                     vetoed
                       ? 'bg-rose-500/5 border-rose-500/30 opacity-75'
                       : 'bg-white/[0.03] border-white/10 hover:border-white/20'
                   }`}
                 >
-                  <span
-                    className="w-10 h-10 rounded-xl bg-white/5 flex items-center justify-center text-xl shrink-0"
-                    aria-hidden="true"
-                  >
-                    {pred.emoji}
-                  </span>
-                  <div className="flex-1 min-w-0">
-                    {editingId === pred.id ? (
-                      <div className="space-y-2">
-                        <textarea
-                          rows={2}
-                          maxLength={180}
-                          value={editText}
-                          onChange={(e) => setEditText(e.target.value)}
-                          className="w-full px-3 py-2 rounded-xl bg-black/50 border border-[#c8ff00] text-white text-base sm:text-sm focus:outline-none resize-none"
-                          autoFocus
-                        />
-                        <div className="flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => handleSaveEdit(pred)}
-                            disabled={savingEdit || !editText.trim()}
-                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#c8ff00] hover:bg-[#d8ff4d] disabled:opacity-50 text-black text-xs font-bold"
+                  {isEditing ? (
+                    <div className="space-y-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span
+                            className="w-9 h-9 rounded-xl bg-white/5 flex items-center justify-center text-lg shrink-0"
+                            aria-hidden="true"
                           >
-                            <Check size={13} /> {savingEdit ? 'Saving...' : 'Save'}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={cancelEditing}
-                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-slate-200 text-xs font-semibold"
-                          >
-                            <X size={13} /> Cancel
-                          </button>
+                            {getCategoryById(editCategoryId).emoji}
+                          </span>
+                          <span className="text-xs font-bold uppercase tracking-wider text-[#c8ff00]">
+                            Edit pick
+                          </span>
                         </div>
-                      </div>
-                    ) : (
-                      <p
-                        className={`text-sm sm:text-base font-medium leading-snug ${
-                          vetoed ? 'line-through text-slate-400' : 'text-white'
-                        }`}
-                      >
-                        {pred.text}
-                      </p>
-                    )}
-                    <div className="flex flex-wrap items-center gap-2 mt-2">
-                      <span className="text-[11px] font-mono-receipt font-bold px-2 py-0.5 rounded-md bg-white/10 text-[#c8ff00]">
-                        {tierInfo.label.toUpperCase()} ({tierInfo.badge} · {tierInfo.cost}cr)
-                      </span>
-                      {vetoed ? (
-                        <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-md bg-rose-500/20 text-rose-300">
-                          <Ban size={12} /> VETOED (TOO OBVIOUS · CREDITS REFUNDED)
+                        <span className="text-[11px] font-mono-receipt text-slate-400 shrink-0">
+                          {editText.length}/180
                         </span>
-                      ) : (
-                        <>
-                          {pred.status === 'hit' && (
-                            <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300">
-                              <CheckCircle2 size={12} /> HIT (+{earned} pts)
-                            </span>
-                          )}
-                          {pred.status === 'missed' && (
-                            <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-md bg-rose-500/20 text-rose-300">
-                              <XCircle size={12} /> MISSED
-                            </span>
-                          )}
-                          {pred.status === 'pending' && (
-                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-md bg-white/5 text-slate-400">
-                              <Clock size={12} /> PENDING
-                            </span>
-                          )}
-                          {pred.loneWolf && (
-                            <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-300">
-                              <Flame size={12} /> LONE WOLF +2
-                            </span>
-                          )}
-                        </>
-                      )}
-                    </div>
-                  </div>
-                  {!isLocked && (
-                    <div className="flex items-center gap-1 shrink-0">
-                      {!vetoed && editingId !== pred.id && (
+                      </div>
+
+                      <textarea
+                        rows={3}
+                        maxLength={180}
+                        value={editText}
+                        onChange={(e) => setEditText(e.target.value)}
+                        className="w-full px-3 py-2 rounded-xl bg-black/50 border border-[#c8ff00] text-white text-base sm:text-sm focus:outline-none resize-none"
+                        autoFocus
+                      />
+
+                      {/* Inline Emoji Tag Picker */}
+                      <div className="flex flex-wrap gap-1.5">
+                        {CATEGORIES.map((cat) => (
+                          <button
+                            key={cat.id}
+                            type="button"
+                            onClick={() => setEditCategoryId(cat.id)}
+                            aria-pressed={editCategoryId === cat.id}
+                            className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[11px] font-semibold transition-colors ${
+                              editCategoryId === cat.id
+                                ? 'bg-[#c8ff00]/15 border-[#c8ff00] text-white'
+                                : 'bg-white/[0.03] border-white/10 text-slate-300 hover:bg-white/[0.08]'
+                            }`}
+                          >
+                            <span>{cat.emoji}</span>
+                            <span>{cat.label}</span>
+                          </button>
+                        ))}
+                      </div>
+
+                      {/* Inline Confidence Tier Picker */}
+                      <div className="grid grid-cols-3 gap-1.5">
+                        {Object.values(CONFIDENCE_TIERS).map((t) => {
+                          const affordable = editAvailableCredits >= t.cost;
+                          const active = editTier === t.id;
+                          return (
+                            <button
+                              key={t.id}
+                              type="button"
+                              disabled={!affordable}
+                              onClick={() => setEditTier(t.id)}
+                              className={`whitespace-nowrap px-2 py-1.5 rounded-lg border text-center text-[11px] font-bold transition-colors disabled:opacity-35 disabled:cursor-not-allowed ${
+                                active
+                                  ? 'bg-[#c8ff00]/15 border-[#c8ff00] text-white'
+                                  : 'bg-white/[0.03] border-white/10 text-slate-300 hover:bg-white/[0.08]'
+                              }`}
+                            >
+                              {t.label} · {t.cost}cr
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      <div className="flex items-center gap-2 pt-0.5">
                         <button
                           type="button"
-                          onClick={() => startEditing(pred)}
-                          aria-label="Edit prediction"
-                          className="p-2 rounded-lg text-slate-500 hover:text-[#c8ff00] hover:bg-[#c8ff00]/10 transition-colors"
+                          onClick={() => handleSaveEdit(pred)}
+                          disabled={savingEdit || !editText.trim()}
+                          className="inline-flex items-center gap-1 px-3.5 py-2 rounded-lg bg-[#c8ff00] hover:bg-[#d8ff4d] disabled:opacity-50 text-black text-xs font-bold"
                         >
-                          <Pencil size={15} />
+                          <Check size={13} /> {savingEdit ? 'Saving...' : 'Save'}
                         </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => onDeletePrediction(pred.id)}
-                        aria-label="Delete prediction"
-                        className="p-2 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 transition-colors"
-                      >
-                        <Trash2 size={16} />
-                      </button>
+                        <button
+                          type="button"
+                          onClick={cancelEditing}
+                          className="inline-flex items-center gap-1 px-3.5 py-2 rounded-lg bg-white/10 hover:bg-white/15 text-slate-200 text-xs font-semibold"
+                        >
+                          <X size={13} /> Cancel
+                        </button>
+                      </div>
                     </div>
+                  ) : (
+                    <>
+                      <span
+                        className="w-10 h-10 rounded-xl bg-white/5 flex items-center justify-center text-xl shrink-0"
+                        aria-hidden="true"
+                      >
+                        {pred.emoji}
+                      </span>
+                      <div className="flex-1 min-w-0">
+                        <p
+                          className={`text-sm sm:text-base font-medium leading-snug ${
+                            vetoed ? 'line-through text-slate-400' : 'text-white'
+                          }`}
+                        >
+                          {pred.text}
+                        </p>
+                        <div className="flex flex-wrap items-center gap-2 mt-2">
+                          <span className="whitespace-nowrap text-[11px] font-mono-receipt font-bold px-2 py-0.5 rounded-md bg-white/10 text-[#c8ff00]">
+                            {tierInfo.label.toUpperCase()} ({tierInfo.badge} · {tierInfo.cost}cr)
+                          </span>
+                          {vetoed ? (
+                            <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-md bg-rose-500/20 text-rose-300 leading-tight">
+                              <Ban size={12} className="shrink-0" /> VETOED (TOO OBVIOUS · CREDITS REFUNDED)
+                            </span>
+                          ) : (
+                            <>
+                              {pred.status === 'hit' && (
+                                <span className="whitespace-nowrap inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300">
+                                  <CheckCircle2 size={12} /> HIT (+{earned} {Math.abs(earned) === 1 ? 'pt' : 'pts'})
+                                </span>
+                              )}
+                              {pred.status === 'missed' && (
+                                <span className="whitespace-nowrap inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-md bg-rose-500/20 text-rose-300">
+                                  <XCircle size={12} /> MISSED
+                                </span>
+                              )}
+                              {pred.status === 'pending' && (
+                                <span className="whitespace-nowrap inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-md bg-white/5 text-slate-400">
+                                  <Clock size={12} /> PENDING
+                                </span>
+                              )}
+                              {pred.loneWolf && (
+                                <span className="whitespace-nowrap inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-300">
+                                  <Flame size={12} /> LONE WOLF +2
+                                </span>
+                              )}
+                            </>
+                          )}
+                        </div>
+                      </div>
+                      {!isLocked && (
+                        <div className="flex items-center gap-1 shrink-0">
+                          {!vetoed && (
+                            <button
+                              type="button"
+                              onClick={() => startEditing(pred)}
+                              aria-label="Edit prediction"
+                              className="p-2 rounded-lg text-slate-500 hover:text-[#c8ff00] hover:bg-[#c8ff00]/10 transition-colors"
+                            >
+                              <Pencil size={15} />
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => onDeletePrediction(pred.id)}
+                            aria-label="Delete prediction"
+                            className="p-2 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 transition-colors"
+                          >
+                            <Trash2 size={16} />
+                          </button>
+                        </div>
+                      )}
+                    </>
                   )}
                 </li>
               );

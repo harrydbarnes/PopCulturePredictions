@@ -1,9 +1,12 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Download, Loader2, Share2, Sparkles } from 'lucide-react';
 import {
+  BONUS_POINTS,
   CONFIDENCE_TIERS,
   RECEIPT_THEMES,
   calculateMemberScore,
+  formatPossessive,
+  formatPts,
   getPredictionPoints,
   isPredictionVetoed,
 } from '../lib/scoring';
@@ -53,18 +56,38 @@ const THEME_STYLES = {
 
 const BARCODE_WEIGHTS = [2, 1, 3, 1, 2, 4, 1, 2, 1, 3, 2, 1, 4, 1, 2, 2, 1, 3, 1, 2, 3, 1, 2, 1];
 
-export default function ReceiptShareCard({ member, predictions, league, memberCount = 1 }) {
+export default function ReceiptShareCard({
+  member,
+  predictions,
+  league,
+  memberCount = 1,
+  latePenaltyValue = BONUS_POINTS.LATE_PENALTY,
+  canSaveTheme = false,
+  onSaveTheme,
+}) {
   const [themeId, setThemeId] = useState(member?.receiptTheme || 'wrapped');
   const [downloading, setDownloading] = useState(false);
   const [sharing, setSharing] = useState(false);
   const receiptRef = useRef(null);
 
+  useEffect(() => {
+    setThemeId(member?.receiptTheme || 'wrapped');
+  }, [member?.uid, member?.receiptTheme]);
+
   if (!member) return null;
 
   const memberPreds = predictions.filter((p) => p.uid === member.uid && !isPredictionVetoed(p, memberCount));
-  const score = calculateMemberScore(member, predictions, memberCount);
+  const score = calculateMemberScore(member, predictions, memberCount, latePenaltyValue);
   const style = THEME_STYLES[themeId] || THEME_STYLES.wrapped;
   const canNativeShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+  const isEmpty = memberPreds.length === 0;
+
+  const handleSelectTheme = (nextThemeId) => {
+    setThemeId(nextThemeId);
+    if (canSaveTheme && nextThemeId !== member?.receiptTheme) {
+      onSaveTheme?.(nextThemeId);
+    }
+  };
 
   const renderCanvas = async () => {
     const html2canvas = (await import('html2canvas')).default;
@@ -76,7 +99,7 @@ export default function ReceiptShareCard({ member, predictions, league, memberCo
   };
 
   const handleDownload = async () => {
-    if (downloading || !receiptRef.current) return;
+    if (downloading || isEmpty || !receiptRef.current) return;
     setDownloading(true);
     try {
       const canvas = await renderCanvas();
@@ -90,7 +113,7 @@ export default function ReceiptShareCard({ member, predictions, league, memberCo
   };
 
   const handleNativeShare = async () => {
-    if (sharing || !receiptRef.current || !canNativeShare) return;
+    if (sharing || isEmpty || !receiptRef.current || !canNativeShare) return;
     setSharing(true);
     try {
       const canvas = await renderCanvas();
@@ -100,13 +123,13 @@ export default function ReceiptShareCard({ member, predictions, league, memberCo
 
       if (file && navigator.canShare?.({ files: [file] })) {
         await navigator.share({
-          title: `${member.displayName}'s 2027 Pop Culture Receipt`,
+          title: `${formatPossessive(member.displayName)} 2027 Pop Culture Receipt`,
           text: `My 2027 Pop Culture Predictions (${score.total} pts)`,
           files: [file],
         });
       } else {
         await navigator.share({
-          title: `${member.displayName}'s 2027 Pop Culture Receipt`,
+          title: `${formatPossessive(member.displayName)} 2027 Pop Culture Receipt`,
           text: `Check out my 2027 Pop Culture Predictions!`,
           url: window.location.href,
         });
@@ -118,8 +141,6 @@ export default function ReceiptShareCard({ member, predictions, league, memberCo
     }
   };
 
-  const formatPts = (n) => `${n} ${Math.abs(n) === 1 ? 'PT' : 'PTS'}`;
-
   return (
     <div id="receipt-share-controls" className="scroll-mt-3 flex flex-col items-center gap-3.5">
       {/* Theme Switcher + Export */}
@@ -129,7 +150,7 @@ export default function ReceiptShareCard({ member, predictions, league, memberCo
             <button
               key={t.id}
               type="button"
-              onClick={() => setThemeId(t.id)}
+              onClick={() => handleSelectTheme(t.id)}
               aria-pressed={themeId === t.id}
               className={`min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors text-center ${
                 themeId === t.id
@@ -147,8 +168,8 @@ export default function ReceiptShareCard({ member, predictions, league, memberCo
             <button
               type="button"
               onClick={handleNativeShare}
-              disabled={sharing}
-              className="flex-1 inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-full bg-[#ff3b6b] hover:bg-[#ff527d] disabled:opacity-50 text-white font-bold text-xs uppercase tracking-wider transition-colors"
+              disabled={sharing || isEmpty}
+              className="flex-1 inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-full bg-[#ff3b6b] hover:bg-[#ff527d] disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold text-xs uppercase tracking-wider transition-colors"
             >
               {sharing ? <Loader2 size={15} className="animate-spin" /> : <Share2 size={15} />}
               {sharing ? 'Preparing...' : 'Share Receipt'}
@@ -158,13 +179,19 @@ export default function ReceiptShareCard({ member, predictions, league, memberCo
           <button
             type="button"
             onClick={handleDownload}
-            disabled={downloading}
-            className="flex-1 inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-full bg-[#c8ff00] hover:bg-[#d8ff4d] disabled:opacity-50 text-black font-bold text-xs uppercase tracking-wider transition-colors"
+            disabled={downloading || isEmpty}
+            className="flex-1 inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-full bg-[#c8ff00] hover:bg-[#d8ff4d] disabled:opacity-40 disabled:cursor-not-allowed text-black font-bold text-xs uppercase tracking-wider transition-colors"
           >
             {downloading ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />}
             {downloading ? 'Printing...' : 'Save PNG'}
           </button>
         </div>
+
+        {isEmpty && (
+          <p className="text-center text-xs text-slate-400">
+            Add at least one pick in My Picks before sharing or saving your slip.
+          </p>
+        )}
       </div>
 
       {/* Printable Receipt */}
@@ -195,7 +222,7 @@ export default function ReceiptShareCard({ member, predictions, league, memberCo
               <span>#{league?.code || 'POP27X'}</span>
             </div>
             <h3 className="font-display text-2xl font-extrabold tracking-tight leading-none mt-2 uppercase">
-              {member.avatarEmoji} {member.displayName}&apos;s
+              {member.avatarEmoji} {formatPossessive(member.displayName)}
               <br />
               2027 RECEIPT
             </h3>
@@ -220,7 +247,7 @@ export default function ReceiptShareCard({ member, predictions, league, memberCo
           </div>
 
           {/* Itemized Predictions */}
-          {memberPreds.length === 0 ? (
+          {isEmpty ? (
             <p className="font-mono-receipt text-xs text-center py-6 opacity-70">
               NO 2027 CALLS PRINTED YET
             </p>
@@ -255,7 +282,7 @@ export default function ReceiptShareCard({ member, predictions, league, memberCo
             {score.latePenalty < 0 && (
               <div className="flex justify-between" style={{ color: style.muted }}>
                 <span>LATE LOCK-IN PENALTY</span>
-                <span>{score.latePenalty} PT</span>
+                <span>{formatPts(score.latePenalty)}</span>
               </div>
             )}
             <div className="flex justify-between" style={{ color: style.muted }}>
