@@ -1021,7 +1021,7 @@ export default function App() {
             </div>
             {!countdown.locked && latePenaltyValue < 0 && (
               <span className="shrink-0 px-2 py-0.5 rounded-full bg-rose-500/15 border border-rose-500/30 text-[10px] font-bold text-rose-300 whitespace-nowrap">
-                −{Math.abs(latePenaltyValue)}<span className="hidden sm:inline"> pt</span> if late
+                −{Math.abs(latePenaltyValue)} {Math.abs(latePenaltyValue) === 1 ? 'pt' : 'pts'} if late
               </span>
             )}
           </div>
