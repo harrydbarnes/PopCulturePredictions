@@ -4,12 +4,14 @@ import {
   CATEGORIES,
   CONFIDENCE_TIERS,
   MAX_SLIP_CREDITS,
+  VETO_GRACE_MS,
   formatPossessive,
   getCategoryById,
   getPredictionPoints,
   getUsedCredits,
   isAttenboroughDeathPick,
   isPredictionVetoed,
+  timestampToMs,
 } from '../lib/scoring';
 import AttenboroughShameModal from './AttenboroughShameModal';
 import ModernDialog from './ModernDialog';
@@ -46,11 +48,13 @@ export default function PredictionBuilder({
   const [tier, setTier] = useState('bold');
   const [submitting, setSubmitting] = useState(false);
   const [shameStep, setShameStep] = useState(-1);
+  const [shameSource, setShameSource] = useState('add');
   const [editingId, setEditingId] = useState(null);
   const [editText, setEditText] = useState('');
   const [editCategoryId, setEditCategoryId] = useState('music');
   const [editTier, setEditTier] = useState('bold');
   const [savingEdit, setSavingEdit] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState(null);
   const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
   const [clearing, setClearing] = useState(false);
   const [budgetOutOfView, setBudgetOutOfView] = useState(false);
@@ -58,6 +62,7 @@ export default function PredictionBuilder({
 
   const budgetCardRef = useRef(null);
   const composerRef = useRef(null);
+  const deleteResetRef = useRef(null);
 
   const myPredictions = predictions.filter((p) => p.uid === currentUser.uid);
   const selectedCategory = getCategoryById(categoryId);
@@ -75,6 +80,12 @@ export default function PredictionBuilder({
     : 0;
   const hitsZero = showPreview && afterSubmitCredits === 0;
   const showFloatingBudget = canAddPick && budgetOutOfView && composerInView;
+
+  useEffect(() => {
+    return () => {
+      if (deleteResetRef.current) clearTimeout(deleteResetRef.current);
+    };
+  }, []);
 
   // Auto-step-down to highest affordable tier if remaining credits drop below current selection
   useEffect(() => {
@@ -127,6 +138,7 @@ export default function PredictionBuilder({
     if (!trimmed || submitting || !canAddPick) return;
 
     if (isAttenboroughDeathPick(trimmed, selectedCategory.id)) {
+      setShameSource('add');
       setShameStep(0);
       return;
     }
@@ -149,6 +161,7 @@ export default function PredictionBuilder({
 
   const startEditing = (pred) => {
     if (isLocked) return;
+    setConfirmDeleteId(null);
     setEditingId(pred.id);
     setEditText(pred.text);
     setEditCategoryId(pred.category || 'wildcard');
@@ -160,10 +173,25 @@ export default function PredictionBuilder({
     setEditText('');
   };
 
+  const handleDeleteClick = (predId) => {
+    if (confirmDeleteId === predId) {
+      if (deleteResetRef.current) clearTimeout(deleteResetRef.current);
+      setConfirmDeleteId(null);
+      onDeletePrediction(predId);
+      return;
+    }
+    setConfirmDeleteId(predId);
+    if (deleteResetRef.current) clearTimeout(deleteResetRef.current);
+    deleteResetRef.current = setTimeout(() => {
+      setConfirmDeleteId((prev) => (prev === predId ? null : prev));
+    }, 3500);
+  };
+
   const handleSaveEdit = async (pred) => {
     const trimmed = editText.trim();
     if (!trimmed || savingEdit || isLocked) return;
     if (isAttenboroughDeathPick(trimmed, editCategoryId)) {
+      setShameSource('edit');
       setShameStep(0);
       return;
     }
@@ -194,7 +222,11 @@ export default function PredictionBuilder({
   const handleShameNext = () => {
     setShameStep((prev) => {
       if (prev >= 4) {
-        setText('');
+        if (shameSource === 'edit') {
+          cancelEditing();
+        } else {
+          setText('');
+        }
         return -1;
       }
       return prev + 1;
@@ -399,7 +431,7 @@ export default function PredictionBuilder({
             {!canAffordSelectedTier && (
               <p className="text-xs text-rose-400 mt-2">
                 {remainingCredits === 0
-                  ? 'You have used all 12 credits! Delete a pick to free up space.'
+                  ? `You have used all ${MAX_SLIP_CREDITS} credits! Delete a pick to free up space.`
                   : `Not enough credits for ${selectedTier.label}. Choose a lower tier or remove a pick.`}
               </p>
             )}
@@ -703,9 +735,20 @@ export default function PredictionBuilder({
                             {tierInfo.label.toUpperCase()} ({tierInfo.badge} · {tierInfo.cost}cr)
                           </span>
                           {vetoed ? (
-                            <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-md bg-rose-500/20 text-rose-300 leading-tight">
-                              <Ban size={12} className="shrink-0" /> VETOED (TOO OBVIOUS · CREDITS REFUNDED)
-                            </span>
+                            (() => {
+                              const vetoedMs = timestampToMs(pred.vetoedAt) || timestampToMs(pred.updatedAt);
+                              const remMs = isLocked && vetoedMs ? vetoedMs + VETO_GRACE_MS - Date.now() : 0;
+                              const remDays = Math.floor(remMs / (1000 * 60 * 60 * 24));
+                              const remHours = Math.floor((remMs % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
+                              return (
+                                <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-md bg-rose-500/20 text-rose-300 leading-tight">
+                                  <Ban size={12} className="shrink-0" />
+                                  {remMs > 0
+                                    ? `VETOED · ${remDays}d ${remHours}h TO REPLACE FREE`
+                                    : 'VETOED (TOO OBVIOUS · CREDITS REFUNDED)'}
+                                </span>
+                              );
+                            })()
                           ) : (
                             <>
                               {pred.status === 'hit' && (
@@ -733,8 +776,8 @@ export default function PredictionBuilder({
                         </div>
                       </div>
                       {!isLocked && (
-                        <div className="flex items-center gap-1 shrink-0">
-                          {!vetoed && (
+                        <div className="flex items-center gap-2 shrink-0">
+                          {!vetoed && confirmDeleteId !== pred.id && (
                             <button
                               type="button"
                               onClick={() => startEditing(pred)}
@@ -746,11 +789,15 @@ export default function PredictionBuilder({
                           )}
                           <button
                             type="button"
-                            onClick={() => onDeletePrediction(pred.id)}
-                            aria-label="Delete prediction"
-                            className="p-2 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 transition-colors"
+                            onClick={() => handleDeleteClick(pred.id)}
+                            aria-label={confirmDeleteId === pred.id ? 'Confirm delete prediction' : 'Delete prediction'}
+                            className={`rounded-lg transition-colors ${
+                              confirmDeleteId === pred.id
+                                ? 'px-2.5 py-1.5 bg-rose-500 text-white text-[11px] font-bold whitespace-nowrap'
+                                : 'p-2 text-slate-500 hover:text-rose-400 hover:bg-rose-500/10'
+                            }`}
                           >
-                            <Trash2 size={16} />
+                            {confirmDeleteId === pred.id ? 'Delete?' : <Trash2 size={16} />}
                           </button>
                         </div>
                       )}

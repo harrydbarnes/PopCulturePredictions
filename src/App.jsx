@@ -21,11 +21,13 @@ import { isFirebaseConfigured } from './lib/firebase';
 import {
   addFirestorePrediction,
   createFirestoreLeague,
+  deleteFirestoreLeague,
   deleteFirestorePrediction,
   ensureAndSyncRecoveryCode,
   getSavedRecoveryCode,
   initFirebaseUser,
   joinFirestoreLeagueByCode,
+  leaveFirestoreLeague,
   loadLocalState,
   restoreFromRecoveryCode,
   saveLocalState,
@@ -38,6 +40,7 @@ import {
   updateFirestorePrediction,
 } from './lib/leagueStore';
 import {
+  MAX_SLIP_CREDITS,
   formatPossessive,
   generateLeagueCode,
   get2027Countdown,
@@ -45,6 +48,7 @@ import {
   getVetoGraceInfo,
   getVetoThreshold,
   isBefore2027Lock,
+  isVetoWindowOpen,
 } from './lib/scoring';
 import { startViewTransitionSafe } from './lib/modernUi';
 
@@ -347,6 +351,9 @@ export default function App() {
           emoji,
           tier,
         });
+        if (isBefore2027Lock() && !myMemberRecord?.lockedInEarly) {
+          updateFirestoreMember(targetLeagueId, currentUser.uid, { lockedInEarly: true }).catch(() => {});
+        }
         showToast('Added to your 2027 receipt!');
         return;
       }
@@ -364,9 +371,18 @@ export default function App() {
         loneWolf: false,
         createdAt: Date.now(),
       };
+      const markEarly = isBefore2027Lock() && !myMemberRecord?.lockedInEarly;
 
       setLocalState((prev) => ({
         ...prev,
+        membersByLeague: markEarly
+          ? {
+              ...prev.membersByLeague,
+              [activeLeague.id]: (prev.membersByLeague[activeLeague.id] || []).map((m) =>
+                m.uid === currentUser.uid ? { ...m, lockedInEarly: true } : m
+              ),
+            }
+          : prev.membersByLeague,
         predictionsByLeague: {
           ...prev.predictionsByLeague,
           [activeLeague.id]: [newPred, ...(prev.predictionsByLeague[activeLeague.id] || [])],
@@ -398,14 +414,20 @@ export default function App() {
 
   const handleToggleVeto = async (prediction) => {
     if (!activeLeague || !prediction || prediction.uid === currentUser.uid) return;
+    if (!isVetoWindowOpen(prediction)) {
+      showToast('Veto voting is closed for this pick (closes after 5 Jan 2027 or once scored).', 'error');
+      return;
+    }
     const existing = Array.isArray(prediction.vetoUids) ? prediction.vetoUids : [];
     const hasVoted = existing.includes(currentUser.uid);
     const threshold = getVetoThreshold(members.length);
-    const wasVetoed = existing.length >= threshold;
+    const wasVetoed = Boolean(prediction.vetoedAt) || existing.length >= threshold;
     const nextVetoUids = hasVoted
       ? existing.filter((uid) => uid !== currentUser.uid)
       : [...existing, currentUser.uid];
-    const willBeVetoed = nextVetoUids.length >= threshold;
+    const willBeVetoed = hasVoted
+      ? nextVetoUids.length >= threshold
+      : wasVetoed || nextVetoUids.length >= threshold;
 
     try {
       if (isFirebaseConfigured) {
@@ -437,7 +459,7 @@ export default function App() {
       if (hasVoted) {
         showToast('Removed your veto vote.');
       } else if (willBeVetoed && !wasVetoed) {
-        showToast('Pick vetoed! Credits refunded (5-day window to replace after Jan 1).');
+        showToast('Pick vetoed! Credits refunded (5-day window to replace after 1 Jan).');
       } else {
         showToast('Voted to veto as too obvious.');
       }
@@ -462,6 +484,58 @@ export default function App() {
       showToast('League settings updated!');
     } catch (err) {
       showToast(err?.message || 'Could not update league settings.', 'error');
+      throw err;
+    }
+  };
+
+  const handleLeaveLeague = async (leagueId) => {
+    if (!leagueId) return;
+    try {
+      if (isFirebaseConfigured) {
+        await leaveFirestoreLeague(leagueId, currentUser.uid);
+        setFbActiveLeagueId((prev) => (prev === leagueId ? null : prev));
+      } else {
+        setLocalState((prev) => {
+          const nextLeagues = prev.leagues.filter((l) => l.id !== leagueId);
+          return {
+            ...prev,
+            leagues: nextLeagues,
+            activeLeagueId: prev.activeLeagueId === leagueId ? nextLeagues[0]?.id || null : prev.activeLeagueId,
+          };
+        });
+      }
+      showToast('You left the league.');
+    } catch (err) {
+      showToast(err?.message || 'Could not leave league.', 'error');
+      throw err;
+    }
+  };
+
+  const handleDeleteLeague = async (leagueId) => {
+    if (!leagueId) return;
+    try {
+      if (isFirebaseConfigured) {
+        await deleteFirestoreLeague(leagueId);
+        setFbActiveLeagueId((prev) => (prev === leagueId ? null : prev));
+      } else {
+        setLocalState((prev) => {
+          const nextLeagues = prev.leagues.filter((l) => l.id !== leagueId);
+          const nextMembers = { ...prev.membersByLeague };
+          const nextPreds = { ...prev.predictionsByLeague };
+          delete nextMembers[leagueId];
+          delete nextPreds[leagueId];
+          return {
+            ...prev,
+            leagues: nextLeagues,
+            membersByLeague: nextMembers,
+            predictionsByLeague: nextPreds,
+            activeLeagueId: prev.activeLeagueId === leagueId ? nextLeagues[0]?.id || null : prev.activeLeagueId,
+          };
+        });
+      }
+      showToast('League deleted.');
+    } catch (err) {
+      showToast(err?.message || 'Could not delete league.', 'error');
       throw err;
     }
   };
@@ -552,9 +626,16 @@ export default function App() {
     try {
       if (isFirebaseConfigured) {
         await Promise.all(mine.map((p) => deleteFirestorePrediction(activeLeague.id, p.id)));
+        updateFirestoreMember(activeLeague.id, currentUser.uid, { lockedInEarly: false }).catch(() => {});
       } else {
         setLocalState((prev) => ({
           ...prev,
+          membersByLeague: {
+            ...prev.membersByLeague,
+            [activeLeague.id]: (prev.membersByLeague[activeLeague.id] || []).map((m) =>
+              m.uid === currentUser.uid ? { ...m, lockedInEarly: false } : m
+            ),
+          },
           predictionsByLeague: {
             ...prev.predictionsByLeague,
             [activeLeague.id]: (prev.predictionsByLeague[activeLeague.id] || []).filter(
@@ -563,7 +644,7 @@ export default function App() {
           },
         }));
       }
-      showToast('Cleared your picks — 12 credits refunded!');
+      showToast(`Cleared your picks — ${MAX_SLIP_CREDITS} credits refunded!`);
     } catch (err) {
       showToast(err?.message || 'Could not clear picks. Please try again.', 'error');
       throw err;
@@ -634,7 +715,7 @@ export default function App() {
                 displayName: user.displayName,
                 avatarEmoji: user.avatarEmoji,
                 role: 'host',
-                lockedInEarly: isBefore2027Lock(),
+                lockedInEarly: false,
                 receiptTheme: 'wrapped',
               },
             ],
@@ -738,48 +819,53 @@ export default function App() {
   const handleSaveProfile = async (e) => {
     e.preventDefault();
     const cleanName = profileName.trim() || 'Player';
-    if (isFirebaseConfigured) {
-      localStorage.setItem('popculture_2027_display_name', cleanName);
-      localStorage.setItem('popculture_2027_avatar_emoji', profileEmoji);
-      setFbUser((prev) => ({ ...prev, displayName: cleanName, avatarEmoji: profileEmoji }));
-      const targetLeagueIds = Array.from(
-        new Set([...fbLeagues.map((l) => l.id), activeLeague?.id].filter(Boolean))
-      );
-      if (targetLeagueIds.length > 0) {
-        await Promise.all(
-          targetLeagueIds.map((lid) =>
-            updateFirestoreMember(lid, currentUser.uid, {
-              displayName: cleanName,
-              avatarEmoji: profileEmoji,
-            })
-          )
+    try {
+      if (isFirebaseConfigured) {
+        localStorage.setItem('popculture_2027_display_name', cleanName);
+        localStorage.setItem('popculture_2027_avatar_emoji', profileEmoji);
+        setFbUser((prev) => ({ ...prev, displayName: cleanName, avatarEmoji: profileEmoji }));
+        const targetLeagueIds = Array.from(
+          new Set([...fbLeagues.map((l) => l.id), activeLeague?.id].filter(Boolean))
         );
+        if (targetLeagueIds.length > 0) {
+          await Promise.all(
+            targetLeagueIds.map((lid) =>
+              updateFirestoreMember(lid, currentUser.uid, {
+                displayName: cleanName,
+                avatarEmoji: profileEmoji,
+              })
+            )
+          );
+        }
+      } else {
+        setLocalState((prev) => {
+          const updatedMembers = {};
+          for (const [lid, list] of Object.entries(prev.membersByLeague)) {
+            updatedMembers[lid] = list.map((m) =>
+              m.uid === currentUser.uid
+                ? { ...m, displayName: cleanName, avatarEmoji: profileEmoji }
+                : m
+            );
+          }
+          const updatedPreds = {};
+          for (const [lid, list] of Object.entries(prev.predictionsByLeague)) {
+            updatedPreds[lid] = list.map((p) =>
+              p.uid === currentUser.uid ? { ...p, authorName: cleanName } : p
+            );
+          }
+          return {
+            ...prev,
+            currentUser: { ...prev.currentUser, displayName: cleanName, avatarEmoji: profileEmoji },
+            membersByLeague: updatedMembers,
+            predictionsByLeague: updatedPreds,
+          };
+        });
       }
-    } else {
-      setLocalState((prev) => {
-        const updatedMembers = {};
-        for (const [lid, list] of Object.entries(prev.membersByLeague)) {
-          updatedMembers[lid] = list.map((m) =>
-            m.uid === currentUser.uid
-              ? { ...m, displayName: cleanName, avatarEmoji: profileEmoji }
-              : m
-          );
-        }
-        const updatedPreds = {};
-        for (const [lid, list] of Object.entries(prev.predictionsByLeague)) {
-          updatedPreds[lid] = list.map((p) =>
-            p.uid === currentUser.uid ? { ...p, authorName: cleanName } : p
-          );
-        }
-        return {
-          ...prev,
-          currentUser: { ...prev.currentUser, displayName: cleanName, avatarEmoji: profileEmoji },
-          membersByLeague: updatedMembers,
-          predictionsByLeague: updatedPreds,
-        };
-      });
+      setProfileOpen(false);
+      showToast('Profile saved!');
+    } catch (err) {
+      showToast(err?.message || 'Could not save profile.', 'error');
     }
-    setProfileOpen(false);
   };
 
   return (
@@ -893,6 +979,8 @@ export default function App() {
                 ) : isEffectivelyLocked ? (
                   vetoGrace.active
                     ? `Slips locked · ${vetoGrace.days}d ${vetoGrace.hours}h veto grace`
+                    : isVetoWindowOpen()
+                    ? '2027 slips locked · veto open until 5 Jan'
                     : '2027 slips locked — watch the chaos unfold'
                 ) : countdown.days > 0 ? (
                   `${countdown.days}d ${countdown.hours}h — what you waiting for?`
@@ -989,6 +1077,8 @@ export default function App() {
               currentUser={currentUser}
               onUpdatePrediction={handleUpdatePrediction}
               onUpdateLeague={handleUpdateLeague}
+              onLeaveLeague={handleLeaveLeague}
+              onDeleteLeague={handleDeleteLeague}
               onToggleVeto={handleToggleVeto}
               onToggleReaction={handleToggleReaction}
               onOpenMemberReceipt={(member) => setReceiptMember(member)}
@@ -1000,7 +1090,7 @@ export default function App() {
                 setDialogError('');
                 setJoinLeagueOpen(true);
               }}
-              onNotify={(msg) => showToast(msg)}
+              onNotify={(msg, tone) => showToast(msg, tone)}
             />
           )}
 
@@ -1020,6 +1110,7 @@ export default function App() {
                 league={activeLeague}
                 memberCount={members.length}
                 latePenaltyValue={latePenaltyValue}
+                isOwnCard
                 canSaveTheme
                 onSaveTheme={handleSaveReceiptTheme}
               />
@@ -1261,6 +1352,7 @@ export default function App() {
           league={activeLeague}
           memberCount={members.length}
           latePenaltyValue={latePenaltyValue}
+          isOwnCard={Boolean(receiptMember && receiptMember.uid === currentUser.uid)}
           canSaveTheme={Boolean(receiptMember && receiptMember.uid === currentUser.uid)}
           onSaveTheme={handleSaveReceiptTheme}
         />

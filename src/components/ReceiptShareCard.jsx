@@ -7,6 +7,7 @@ import {
   calculateMemberScore,
   formatPossessive,
   formatPts,
+  formatShortPts,
   getPredictionPoints,
   isPredictionVetoed,
 } from '../lib/scoring';
@@ -62,6 +63,7 @@ export default function ReceiptShareCard({
   league,
   memberCount = 1,
   latePenaltyValue = BONUS_POINTS.LATE_PENALTY,
+  isOwnCard = false,
   canSaveTheme = false,
   onSaveTheme,
 }) {
@@ -115,6 +117,7 @@ export default function ReceiptShareCard({
   const handleNativeShare = async () => {
     if (sharing || isEmpty || !receiptRef.current || !canNativeShare) return;
     setSharing(true);
+    const ownerLabel = isOwnCard ? 'My' : formatPossessive(member.displayName);
     try {
       const canvas = await renderCanvas();
       const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
@@ -124,13 +127,14 @@ export default function ReceiptShareCard({
       if (file && navigator.canShare?.({ files: [file] })) {
         await navigator.share({
           title: `${formatPossessive(member.displayName)} 2027 Pop Culture Receipt`,
-          text: `My 2027 Pop Culture Predictions (${score.total} pts)`,
+          text: `${ownerLabel} 2027 Pop Culture Predictions (${formatShortPts(score.total)})`,
           files: [file],
         });
       } else {
+        const ownerLabelInline = isOwnCard ? 'my' : formatPossessive(member.displayName);
         await navigator.share({
           title: `${formatPossessive(member.displayName)} 2027 Pop Culture Receipt`,
-          text: `Check out my 2027 Pop Culture Predictions!`,
+          text: `Check out ${ownerLabelInline} 2027 Pop Culture Predictions (${formatShortPts(score.total)})!`,
           url: window.location.href,
         });
       }
@@ -265,8 +269,12 @@ export default function ReceiptShareCard({
                         {pred.text}
                       </span>
                     </div>
-                    <span className="shrink-0 font-bold tabular-nums">
-                      {pred.status === 'hit' ? `+${earned}` : `${tier.points}p`}
+                    <span className="shrink-0 font-bold tabular-nums whitespace-nowrap">
+                      {pred.status === 'hit'
+                        ? `✓ +${earned}${pred.loneWolf ? ' 🔥' : ''}`
+                        : pred.status === 'missed'
+                        ? '✕ 0'
+                        : formatShortPts(tier.points)}
                     </span>
                   </li>
                 );

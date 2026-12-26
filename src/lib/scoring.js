@@ -55,6 +55,8 @@ export const REACTION_TYPES = [
 ];
 
 export const LOCK_DATE_2027 = new Date('2027-01-01T00:00:00Z');
+// Veto voting stays open through the first five days of 2027 (closes 6 Jan 2027 00:00 UTC)
+export const VETO_WINDOW_END_2027 = new Date('2027-01-06T00:00:00Z');
 
 export function get2027Countdown(now = new Date()) {
   const diffMs = LOCK_DATE_2027.getTime() - now.getTime();
@@ -66,6 +68,12 @@ export function get2027Countdown(now = new Date()) {
   const hours = Math.floor((totalMinutes % (60 * 24)) / 60);
   const minutes = totalMinutes % 60;
   return { locked: false, days, hours, minutes };
+}
+
+export function isVetoWindowOpen(prediction = null, now = new Date()) {
+  if (now >= VETO_WINDOW_END_2027) return false;
+  if (prediction && prediction.status && prediction.status !== 'pending') return false;
+  return true;
 }
 
 export const VETO_GRACE_MS = 5 * 24 * 60 * 60 * 1000; // 5 days
@@ -101,6 +109,10 @@ export function formatPts(n) {
   return `${n} ${Math.abs(n) === 1 ? 'PT' : 'PTS'}`;
 }
 
+export function formatShortPts(n) {
+  return `${n}${Math.abs(n) === 1 ? 'pt' : 'pts'}`;
+}
+
 export function formatPossessive(name) {
   const clean = (name || 'Player').trim();
   if (clean.toLowerCase() === 'you') return 'Your';
@@ -134,6 +146,8 @@ export function getVetoThreshold(memberCount = 1) {
 }
 
 export function isPredictionVetoed(prediction, memberCount = 1) {
+  // Keep vetoed picks sticky once vetoedAt is stamped so new players joining cannot silently resurrect them
+  if (prediction?.vetoedAt) return true;
   const votes = Array.isArray(prediction?.vetoUids) ? prediction.vetoUids.length : 0;
   return votes >= getVetoThreshold(memberCount);
 }
@@ -175,6 +189,8 @@ export function getPredictionPoints(prediction, memberCount = 1) {
 
 export function getPotentialPoints(prediction, memberCount = 1) {
   if (isPredictionVetoed(prediction, memberCount)) return 0;
+  if (prediction.status === 'missed') return 0;
+  if (prediction.status === 'hit') return getPredictionPoints(prediction, memberCount);
   const tier = CONFIDENCE_TIERS[prediction.tier] || CONFIDENCE_TIERS.safe;
   return tier.points;
 }

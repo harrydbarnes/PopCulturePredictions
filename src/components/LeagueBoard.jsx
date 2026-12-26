@@ -17,6 +17,9 @@ import {
   Info,
   Lock,
   Unlock,
+  Share2,
+  LogOut,
+  Trash2,
 } from 'lucide-react';
 import {
   CATEGORIES,
@@ -27,6 +30,7 @@ import {
   getPredictionPoints,
   getVetoThreshold,
   isPredictionVetoed,
+  isVetoWindowOpen,
 } from '../lib/scoring';
 import ModernDialog from './ModernDialog';
 
@@ -41,6 +45,8 @@ export default function LeagueBoard({
   currentUser,
   onUpdatePrediction,
   onUpdateLeague,
+  onLeaveLeague,
+  onDeleteLeague,
   onToggleVeto,
   onToggleReaction,
   onOpenMemberReceipt,
@@ -60,6 +66,9 @@ export default function LeagueBoard({
   const [editUnlocked, setEditUnlocked] = useState(false);
   const [editLatePenalty, setEditLatePenalty] = useState(-1);
   const [savingSettings, setSavingSettings] = useState(false);
+  const [confirmDeleteLeague, setConfirmDeleteLeague] = useState(false);
+  const [leaveConfirmOpen, setLeaveConfirmOpen] = useState(false);
+  const [membershipBusy, setMembershipBusy] = useState(false);
 
   // One-time self-scoring notice for non-host players
   const [pendingSelfScore, setPendingSelfScore] = useState(null);
@@ -68,6 +77,8 @@ export default function LeagueBoard({
   const memberCount = members.length;
   const vetoThreshold = getVetoThreshold(memberCount);
   const latePenaltyValue = getLeagueLatePenalty(league);
+  const vetoWindowActive = isVetoWindowOpen();
+  const canNativeShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
 
   const memberNameByUid = useMemo(() => {
     const map = new Map();
@@ -76,13 +87,43 @@ export default function LeagueBoard({
   }, [members]);
 
   const rankedMembers = useMemo(() => {
-    return members
+    const sorted = members
       .map((member) => ({
         ...member,
         score: calculateMemberScore(member, predictions, memberCount, latePenaltyValue),
       }))
       .sort((a, b) => b.score.total - a.score.total || b.score.hits - a.score.hits);
+
+    const groupCount = new Map();
+    for (const m of sorted) {
+      const key = `${m.score.total}:${m.score.hits}`;
+      groupCount.set(key, (groupCount.get(key) || 0) + 1);
+    }
+
+    let currentRank = 1;
+    return sorted.map((m, idx) => {
+      if (idx > 0) {
+        const prev = sorted[idx - 1];
+        if (m.score.total !== prev.score.total || m.score.hits !== prev.score.hits) {
+          currentRank = idx + 1;
+        }
+      }
+      const key = `${m.score.total}:${m.score.hits}`;
+      return {
+        ...m,
+        rank: currentRank,
+        isTied: (groupCount.get(key) || 0) > 1,
+      };
+    });
   }, [members, predictions, memberCount, latePenaltyValue]);
+
+  const categoryCounts = useMemo(() => {
+    const counts = new Map();
+    for (const p of predictions) {
+      counts.set(p.category, (counts.get(p.category) || 0) + 1);
+    }
+    return counts;
+  }, [predictions]);
 
   const filteredPredictions = useMemo(() => {
     return predictions.filter((p) => {
@@ -96,6 +137,7 @@ export default function LeagueBoard({
     setEditLeagueName(league?.name || '');
     setEditUnlocked(Boolean(league?.unlocked));
     setEditLatePenalty(latePenaltyValue);
+    setConfirmDeleteLeague(false);
     setSettingsOpen(true);
   };
 
@@ -118,6 +160,9 @@ export default function LeagueBoard({
     }
   };
 
+  const getInviteUrl = () =>
+    `${window.location.origin}${window.location.pathname}?join=${encodeURIComponent(league.code)}`;
+
   const handleCopyCode = async () => {
     if (!league?.code) return;
     try {
@@ -126,20 +171,32 @@ export default function LeagueBoard({
       onNotify?.(`Copied league code ${league.code}`);
       setTimeout(() => setCopiedCode(false), 1800);
     } catch {
-      // Fallback ignored
+      onNotify?.(`Could not copy automatically — code is ${league.code}`, 'error');
     }
   };
 
   const handleCopyInviteLink = async () => {
     if (!league?.code) return;
-    const url = `${window.location.origin}${window.location.pathname}?join=${encodeURIComponent(league.code)}`;
     try {
-      await navigator.clipboard.writeText(url);
+      await navigator.clipboard.writeText(getInviteUrl());
       setCopiedLink(true);
       onNotify?.('Copied invite link! Send it to your group chat.');
       setTimeout(() => setCopiedLink(false), 2000);
     } catch {
-      // Fallback ignored
+      onNotify?.('Could not copy automatically — use Share Invite or copy the code.', 'error');
+    }
+  };
+
+  const handleShareInviteLink = async () => {
+    if (!league?.code || !canNativeShare) return;
+    try {
+      await navigator.share({
+        title: `Join ${league.name || 'our 2027 Pop Culture League'}`,
+        text: `Drop your 2027 pop culture calls! Invite code: ${league.code}`,
+        url: getInviteUrl(),
+      });
+    } catch {
+      // User cancelled share sheet
     }
   };
 
@@ -234,6 +291,17 @@ export default function LeagueBoard({
                 <Settings size={16} />
               </button>
             )}
+            {!isHost && onLeaveLeague && league?.id && (
+              <button
+                type="button"
+                onClick={() => setLeaveConfirmOpen(true)}
+                aria-label="Leave league"
+                title="Leave league"
+                className="shrink-0 p-2 rounded-xl bg-white/5 hover:bg-rose-500/15 border border-white/10 hover:border-rose-500/40 text-slate-400 hover:text-rose-300 transition-colors"
+              >
+                <LogOut size={16} />
+              </button>
+            )}
           </div>
         </div>
 
@@ -250,6 +318,18 @@ export default function LeagueBoard({
                 <span className="text-[#c8ff00]">{league.code}</span>
                 {copiedCode ? <Check size={15} className="text-emerald-400" /> : <Copy size={15} className="text-slate-400" />}
               </button>
+
+              {canNativeShare && (
+                <button
+                  type="button"
+                  onClick={handleShareInviteLink}
+                  className="inline-flex items-center gap-1.5 min-h-[42px] px-3.5 py-2 rounded-xl bg-[#ff3b6b]/20 hover:bg-[#ff3b6b]/30 border border-[#ff3b6b]/40 text-sm font-semibold text-white transition-colors"
+                  title="Share invite link via WhatsApp, Messages, or apps"
+                >
+                  <Share2 size={15} className="text-[#ff7b9c]" />
+                  Share Invite
+                </button>
+              )}
 
               <button
                 type="button"
@@ -315,13 +395,13 @@ export default function LeagueBoard({
                   <span className="font-bold text-amber-300">Lone Wolf (+2 pts):</span> Bonus when your pick hits and nobody else in the league made the same call.
                 </p>
                 <p>
-                  <span className="font-bold text-rose-300">Too Obvious veto:</span> A majority of other players can veto a pick (0 pts, credits refunded). After Jan 1, you get a 5-day grace window to replace it free.
+                  <span className="font-bold text-rose-300">Too Obvious veto:</span> A majority of other players can veto an unscored pick up to 5 Jan 2027 (0 pts, credits refunded). After 1 Jan, you get a 5-day grace window to replace it free.
                 </p>
                 <p>
                   <span className="font-bold text-slate-100">
                     Late penalty ({latePenaltyValue === 0 ? '0 pts' : `−${Math.abs(latePenaltyValue)} ${Math.abs(latePenaltyValue) === 1 ? 'pt' : 'pts'}`}):
                   </span>{' '}
-                  Default deduction for locking in after Jan 1. Host can unlock slips or change the deduction in settings.
+                  Default deduction for submitting your first pick after 1 Jan. Host can unlock slips or change the deduction in settings.
                 </p>
                 <p>
                   <span className="font-bold text-emerald-300">Honour system scoring:</span> Players can mark their own picks, and the host can override outcomes anytime.
@@ -331,7 +411,7 @@ export default function LeagueBoard({
           </div>
 
           <ol className="space-y-2.5">
-            {rankedMembers.map((member, index) => {
+            {rankedMembers.map((member) => {
               const isMe = member.uid === currentUser.uid;
               return (
                 <li
@@ -343,8 +423,8 @@ export default function LeagueBoard({
                   }`}
                 >
                   <div className="flex items-center gap-3 min-w-0">
-                    <span className="w-7 text-center font-mono-receipt font-extrabold text-sm text-slate-400">
-                      #{index + 1}
+                    <span className="w-9 shrink-0 text-center font-mono-receipt font-extrabold text-xs sm:text-sm text-slate-400 tabular-nums whitespace-nowrap">
+                      {member.isTied ? `=#${member.rank}` : `#${member.rank}`}
                     </span>
                     <span className="w-9 h-9 rounded-full bg-white/10 flex items-center justify-center text-lg shrink-0">
                       {member.avatarEmoji || '⚡'}
@@ -424,20 +504,23 @@ export default function LeagueBoard({
               >
                 All ({predictions.length})
               </button>
-              {CATEGORIES.map((cat) => (
-                <button
-                  key={cat.id}
-                  type="button"
-                  onClick={() => setCategoryFilter(cat.id)}
-                  className={`snap-start shrink-0 min-h-[38px] px-3.5 py-1.5 rounded-full text-xs font-bold border transition-colors ${
-                    categoryFilter === cat.id
-                      ? 'bg-[#c8ff00] text-black border-[#c8ff00]'
-                      : 'bg-white/5 text-slate-300 border-white/10 hover:bg-white/10'
-                  }`}
-                >
-                  {cat.emoji} {cat.label}
-                </button>
-              ))}
+              {CATEGORIES.filter((cat) => (categoryCounts.get(cat.id) || 0) > 0 || categoryFilter === cat.id).map((cat) => {
+                const count = categoryCounts.get(cat.id) || 0;
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => setCategoryFilter(cat.id)}
+                    className={`snap-start shrink-0 min-h-[38px] px-3.5 py-1.5 rounded-full text-xs font-bold border transition-colors ${
+                      categoryFilter === cat.id
+                        ? 'bg-[#c8ff00] text-black border-[#c8ff00]'
+                        : 'bg-white/5 text-slate-300 border-white/10 hover:bg-white/10'
+                    }`}
+                  >
+                    {cat.emoji} {cat.label} ({count})
+                  </button>
+                );
+              })}
             </div>
             <div
               aria-hidden="true"
@@ -445,9 +528,9 @@ export default function LeagueBoard({
             />
           </div>
 
-          {memberCount > 1 && (
+          {memberCount > 1 && vetoWindowActive && (
             <p className="text-[11px] text-slate-400 mb-3">
-              Tap <span className="font-semibold text-slate-200">Too Obvious</span> to vote to veto ({vetoThreshold} {vetoThreshold === 1 ? 'vote' : 'votes'} needed · credits refunded).
+              Tap <span className="font-semibold text-slate-200">Too Obvious</span> to vote to veto ({vetoThreshold} {vetoThreshold === 1 ? 'vote' : 'votes'} needed · closes after 5 Jan · credits refunded).
             </p>
           )}
 
@@ -464,6 +547,7 @@ export default function LeagueBoard({
                 const vetoUids = Array.isArray(pred.vetoUids) ? pred.vetoUids : [];
                 const hasVotedVeto = vetoUids.includes(currentUser.uid);
                 const vetoed = isPredictionVetoed(pred, memberCount);
+                const canVoteVeto = !isAuthor && memberCount > 1 && isVetoWindowOpen(pred);
                 const earned = getPredictionPoints(pred, memberCount);
                 const displayAuthor = memberNameByUid.get(pred.uid) || pred.authorName;
 
@@ -537,7 +621,7 @@ export default function LeagueBoard({
                     </div>
 
                     {/* Scoring & Veto Action Bar */}
-                    {(canScore || (!isAuthor && memberCount > 1)) && (
+                    {((canScore && !vetoed) || canVoteVeto) && (
                       <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-white/5">
                         {canScore && !vetoed && (
                           <>
@@ -594,12 +678,12 @@ export default function LeagueBoard({
                           </>
                         )}
 
-                        {!isAuthor && memberCount > 1 && (
+                        {canVoteVeto && (
                           <button
                             type="button"
                             onClick={() => onToggleVeto?.(pred)}
                             aria-pressed={hasVotedVeto}
-                            title={`Majority (${vetoThreshold}) vetoes this pick as too obvious`}
+                            title={`Majority (${vetoThreshold}) vetoes this pick as too obvious (closes after 5 Jan)`}
                             className={`ml-auto inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold transition-colors ${
                               vetoed
                                 ? 'bg-rose-500/30 text-rose-200 border border-rose-500/60'
@@ -633,7 +717,10 @@ export default function LeagueBoard({
       <ModernDialog
         open={settingsOpen}
         onClose={() => {
-          if (!savingSettings) setSettingsOpen(false);
+          if (!savingSettings && !membershipBusy) {
+            setSettingsOpen(false);
+            setConfirmDeleteLeague(false);
+          }
         }}
         title="League Settings"
         subtitle="Host controls for your 2027 league name, lock status, and late penalty."
@@ -662,11 +749,11 @@ export default function LeagueBoard({
                 ) : (
                   <Lock size={14} className="text-[#c8ff00]" />
                 )}
-                {editUnlocked ? 'Slips manually unlocked' : 'Auto-lock at Jan 1 deadline'}
+                {editUnlocked ? 'Slips manually unlocked' : 'Auto-lock at 1 Jan deadline'}
               </p>
               <p className="text-xs text-slate-400 mt-0.5">
                 {editUnlocked
-                  ? 'Players can still add or edit picks after Jan 1.'
+                  ? 'Players can still add or edit picks after 1 Jan.'
                   : 'Picks lock automatically on 1 Jan 2027 (5-day veto grace still applies).'}
               </p>
             </div>
@@ -705,12 +792,106 @@ export default function LeagueBoard({
 
           <button
             type="submit"
-            disabled={savingSettings || !editLeagueName.trim()}
+            disabled={savingSettings || membershipBusy || !editLeagueName.trim()}
             className="w-full py-3 rounded-xl bg-[#c8ff00] hover:bg-[#d8ff4d] disabled:opacity-50 text-black font-display font-extrabold text-sm"
           >
             {savingSettings ? 'Saving...' : 'Save Settings'}
           </button>
         </form>
+
+        {isHost && onDeleteLeague && league?.id && (
+          <div className="mt-5 pt-4 border-t border-white/10">
+            {confirmDeleteLeague ? (
+              <div className="p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/35 space-y-3">
+                <p className="text-xs text-rose-100 leading-relaxed">
+                  Permanently delete <span className="font-bold text-white">{league.name}</span> and all picks inside it? This cannot be undone.
+                </p>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={membershipBusy}
+                    onClick={() => setConfirmDeleteLeague(false)}
+                    className="flex-1 py-2 rounded-lg bg-white/10 hover:bg-white/15 text-xs font-bold text-slate-200"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    disabled={membershipBusy}
+                    onClick={async () => {
+                      setMembershipBusy(true);
+                      try {
+                        await onDeleteLeague(league.id);
+                        setConfirmDeleteLeague(false);
+                        setSettingsOpen(false);
+                      } catch {
+                        // Error toast handled by parent
+                      } finally {
+                        setMembershipBusy(false);
+                      }
+                    }}
+                    className="flex-1 py-2 rounded-lg bg-rose-500 hover:bg-rose-400 disabled:opacity-50 text-xs font-extrabold text-white"
+                  >
+                    {membershipBusy ? 'Deleting...' : 'Confirm Delete'}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmDeleteLeague(true)}
+                className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-white/5 hover:bg-rose-500/15 border border-white/10 hover:border-rose-500/35 text-xs font-semibold text-rose-300 transition-colors"
+              >
+                <Trash2 size={13} />
+                Delete league
+              </button>
+            )}
+          </div>
+        )}
+      </ModernDialog>
+
+      {/* Non-host Leave League Confirmation Modal */}
+      <ModernDialog
+        open={leaveConfirmOpen}
+        onClose={() => {
+          if (!membershipBusy) setLeaveConfirmOpen(false);
+        }}
+        title={`Leave ${league?.name || 'league'}?`}
+        subtitle="Your picks in this league will be removed."
+      >
+        <div className="space-y-4">
+          <p className="text-sm text-slate-300 leading-relaxed">
+            You can rejoin anytime with invite code <span className="font-mono-receipt font-bold text-[#c8ff00]">{league?.code}</span>, though any removed picks would need to be re-added.
+          </p>
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              disabled={membershipBusy}
+              onClick={() => setLeaveConfirmOpen(false)}
+              className="flex-1 min-h-[44px] px-4 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-200 font-bold text-sm"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={membershipBusy}
+              onClick={async () => {
+                setMembershipBusy(true);
+                try {
+                  await onLeaveLeague?.(league.id);
+                  setLeaveConfirmOpen(false);
+                } catch {
+                  // Error toast handled by parent
+                } finally {
+                  setMembershipBusy(false);
+                }
+              }}
+              className="flex-1 min-h-[44px] px-4 py-2.5 rounded-xl bg-rose-500 hover:bg-rose-400 disabled:opacity-50 text-white font-display font-extrabold text-sm"
+            >
+              {membershipBusy ? 'Leaving...' : 'Leave League'}
+            </button>
+          </div>
+        </div>
       </ModernDialog>
 
       {/* One-time Self-Scoring Notice Modal */}

@@ -234,7 +234,7 @@ export async function createFirestoreLeague({ name, user }) {
     avatarEmoji: user.avatarEmoji,
     role: 'host',
     joinedAt: serverTimestamp(),
-    lockedInEarly: isBefore2027Lock(),
+    lockedInEarly: false,
     receiptTheme: 'wrapped',
   });
   return { id: leagueRef.id, code };
@@ -252,24 +252,58 @@ export async function joinFirestoreLeagueByCode({ code, user }) {
   await updateDoc(doc(db, 'leagues', leagueId), {
     memberUids: arrayUnion(user.uid),
   });
-  await setDoc(
-    doc(db, 'leagues', leagueId, 'members', user.uid),
-    {
+  const memberRef = doc(db, 'leagues', leagueId, 'members', user.uid);
+  const existingMember = await getDoc(memberRef);
+  if (!existingMember.exists()) {
+    await setDoc(memberRef, {
       uid: user.uid,
       displayName: user.displayName,
       avatarEmoji: user.avatarEmoji,
       role: leagueDoc.data().createdBy === user.uid ? 'host' : 'member',
       joinedAt: serverTimestamp(),
-      lockedInEarly: isBefore2027Lock(),
+      lockedInEarly: false,
       receiptTheme: 'wrapped',
-    },
-    { merge: true }
-  );
+    });
+  } else {
+    await setDoc(
+      memberRef,
+      {
+        displayName: user.displayName,
+        avatarEmoji: user.avatarEmoji,
+      },
+      { merge: true }
+    );
+  }
   return { id: leagueId, ...leagueDoc.data() };
 }
 
 export async function updateFirestoreLeague(leagueId, patch) {
   return updateDoc(doc(db, 'leagues', leagueId), patch);
+}
+
+export async function leaveFirestoreLeague(leagueId, uid) {
+  const predsQuery = query(
+    collection(db, 'leagues', leagueId, 'predictions'),
+    where('uid', '==', uid)
+  );
+  const predsSnap = await getDocs(predsQuery);
+  await Promise.all(predsSnap.docs.map((d) => deleteDoc(d.ref)));
+  await deleteDoc(doc(db, 'leagues', leagueId, 'members', uid));
+  await updateDoc(doc(db, 'leagues', leagueId), {
+    memberUids: arrayRemove(uid),
+  });
+}
+
+export async function deleteFirestoreLeague(leagueId) {
+  const [predsSnap, membersSnap] = await Promise.all([
+    getDocs(collection(db, 'leagues', leagueId, 'predictions')),
+    getDocs(collection(db, 'leagues', leagueId, 'members')),
+  ]);
+  await Promise.all([
+    ...predsSnap.docs.map((d) => deleteDoc(d.ref)),
+    ...membersSnap.docs.map((d) => deleteDoc(d.ref)),
+  ]);
+  await deleteDoc(doc(db, 'leagues', leagueId));
 }
 
 export async function addFirestorePrediction(leagueId, prediction) {
