@@ -27,6 +27,7 @@ import {
   joinFirestoreLeagueByCode,
   leaveFirestoreLeague,
   loadLocalState,
+  lookupFirestoreLeagueByCode,
   restoreFromRecoveryCode,
   saveLocalState,
   subscribeLeagueDetails,
@@ -52,8 +53,10 @@ import { startViewTransitionSafe } from './lib/modernUi';
 
 const LeagueBoard = lazy(() => import('./components/LeagueBoard'));
 const ReceiptShareCard = lazy(() => import('./components/ReceiptShareCard'));
+const OnboardingStoryModal = lazy(() => import('./components/OnboardingStoryModal'));
 
 const RECOVERY_NUDGE_KEY = 'popculture_2027_dismissed_recovery_nudge';
+const ONBOARDING_SEEN_KEY = 'popculture_2027_seen_onboarding_v1';
 
 const AVATAR_CHOICES = [
   '⚡', '🪩', '🎬', '🔥', '💀', '🎵', '🏆', '🔮',
@@ -167,6 +170,16 @@ export default function App() {
   const [joinLeagueOpen, setJoinLeagueOpen] = useState(() =>
     Boolean(new URLSearchParams(window.location.search).get('join'))
   );
+  const [onboardingOpen, setOnboardingOpen] = useState(() => {
+    if (new URLSearchParams(window.location.search).get('join')) return false;
+    try {
+      return localStorage.getItem(ONBOARDING_SEEN_KEY) !== '1';
+    } catch {
+      return false;
+    }
+  });
+  const [onboardingWelcomeLeague, setOnboardingWelcomeLeague] = useState('');
+  const [joinPreview, setJoinPreview] = useState({ status: 'idle', league: null });
   const [profileOpen, setProfileOpen] = useState(false);
   const [restoreOpen, setRestoreOpen] = useState(false);
   const [receiptMember, setReceiptMember] = useState(null);
@@ -177,6 +190,21 @@ export default function App() {
     setTimeout(() => {
       setToast((prev) => (prev?.message === message ? null : prev));
     }, 3200);
+  }, []);
+
+  const markOnboardingSeen = useCallback(() => {
+    setOnboardingOpen(false);
+    setOnboardingWelcomeLeague('');
+    try {
+      localStorage.setItem(ONBOARDING_SEEN_KEY, '1');
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  const openOnboarding = useCallback((leagueName = '') => {
+    setOnboardingWelcomeLeague(leagueName || '');
+    setOnboardingOpen(true);
   }, []);
 
   // Form states for dialogs
@@ -264,6 +292,52 @@ export default function App() {
       window.history.replaceState({}, '', nextUrl);
     }
   }, []);
+
+  // Look up league details when Join dialog is open so invite links feel personal
+  useEffect(() => {
+    if (!joinLeagueOpen) {
+      setJoinPreview({ status: 'idle', league: null });
+      return undefined;
+    }
+    const clean = joinCode.trim().toUpperCase();
+    if (clean.length < 4) {
+      setJoinPreview({ status: 'idle', league: null });
+      return undefined;
+    }
+    if (!isFirebaseConfigured) {
+      const match = localState.leagues.find((l) => l.code.toUpperCase() === clean);
+      setJoinPreview(
+        match
+          ? { status: 'found', league: match }
+          : { status: 'not-found', league: null }
+      );
+      return undefined;
+    }
+    if (!fbUser?.uid || fbUser.uid === 'loading') {
+      setJoinPreview({ status: 'loading', league: null });
+      return undefined;
+    }
+    let cancelled = false;
+    setJoinPreview({ status: 'loading', league: null });
+    const timer = setTimeout(() => {
+      lookupFirestoreLeagueByCode(clean)
+        .then((found) => {
+          if (cancelled) return;
+          setJoinPreview(
+            found
+              ? { status: 'found', league: found }
+              : { status: 'not-found', league: null }
+          );
+        })
+        .catch(() => {
+          if (!cancelled) setJoinPreview({ status: 'idle', league: null });
+        });
+    }, 250);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [joinLeagueOpen, joinCode, fbUser?.uid, localState.leagues]);
 
   // Unified data selectors
   const currentUser = useMemo(
@@ -763,9 +837,11 @@ export default function App() {
 
     try {
       const user = await resolveUserWithDisplayName(leagueDisplayName);
+      let joinedLeagueName = '';
       if (isFirebaseConfigured) {
         const joined = await joinFirestoreLeagueByCode({ code, user });
         setFbActiveLeagueId(joined.id);
+        joinedLeagueName = joined.name || '';
       } else {
         const match = localState.leagues.find((l) => l.code.toUpperCase() === code);
         if (!match) {
@@ -773,10 +849,24 @@ export default function App() {
           return;
         }
         setLocalState((prev) => ({ ...prev, activeLeagueId: match.id }));
+        joinedLeagueName = match.name || '';
       }
       setJoinCode('');
       setJoinLeagueOpen(false);
-      showToast(`Joined league as ${user.displayName}!`);
+      showToast(
+        joinedLeagueName
+          ? `Joined ${joinedLeagueName} as ${user.displayName}!`
+          : `Joined league as ${user.displayName}!`
+      );
+      let seen = false;
+      try {
+        seen = localStorage.getItem(ONBOARDING_SEEN_KEY) === '1';
+      } catch {
+        seen = false;
+      }
+      if (!seen) {
+        setTimeout(() => openOnboarding(joinedLeagueName), 180);
+      }
     } catch (err) {
       setDialogError(err.message || 'Could not join league.');
     }
@@ -1127,6 +1217,7 @@ export default function App() {
                   setDialogError('');
                   setJoinLeagueOpen(true);
                 }}
+                onOpenOnboarding={() => openOnboarding()}
                 onNotify={(msg, tone) => showToast(msg, tone)}
               />
             </Suspense>
@@ -1217,10 +1308,41 @@ export default function App() {
       <ModernDialog
         open={joinLeagueOpen}
         onClose={() => setJoinLeagueOpen(false)}
-        title="Join a 2027 League"
-        subtitle="Enter your name and the 6-character invite code from your league host."
+        title={
+          joinPreview.status === 'found' && joinPreview.league?.name
+            ? `Join ${joinPreview.league.name}`
+            : 'Join a 2027 League'
+        }
+        subtitle={
+          joinPreview.status === 'found'
+            ? 'Drop your name below to hop straight into the league.'
+            : 'Enter your name and the 6-character invite code from your league host.'
+        }
       >
         <form onSubmit={handleJoinLeague} className="space-y-4">
+          {joinPreview.status === 'found' && joinPreview.league && (
+            <div className="p-3.5 rounded-xl bg-[#c8ff00]/10 border border-[#c8ff00]/35 flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-[11px] font-mono-receipt uppercase tracking-wider text-[#c8ff00] font-bold">
+                  Invite matched
+                </p>
+                <p className="text-sm font-bold text-white truncate">
+                  {joinPreview.league.name}
+                </p>
+              </div>
+              <span className="shrink-0 px-2.5 py-1 rounded-full bg-black/40 border border-white/10 text-[11px] font-mono-receipt font-bold text-slate-200 whitespace-nowrap">
+                {Array.isArray(joinPreview.league.memberUids) ? joinPreview.league.memberUids.length : 1}{' '}
+                {(Array.isArray(joinPreview.league.memberUids) ? joinPreview.league.memberUids.length : 1) === 1
+                  ? 'player'
+                  : 'players'}
+              </span>
+            </div>
+          )}
+          {joinPreview.status === 'not-found' && joinCode.trim().length >= 6 && (
+            <p className="text-xs text-amber-300 bg-amber-500/10 border border-amber-400/30 rounded-xl px-3 py-2">
+              Couldn&apos;t find a league with code <span className="font-mono-receipt font-bold">{joinCode.trim().toUpperCase()}</span>. Double-check for typos.
+            </p>
+          )}
           <div>
             <label htmlFor="join-display-name" className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
               Your Name
@@ -1256,7 +1378,9 @@ export default function App() {
             type="submit"
             className="w-full py-3 rounded-xl bg-[#c8ff00] hover:bg-[#d8ff4d] text-black font-display font-extrabold text-sm"
           >
-            Join League
+            {joinPreview.status === 'found' && joinPreview.league?.name
+              ? `Join ${joinPreview.league.name}`
+              : 'Join League'}
           </button>
         </form>
       </ModernDialog>
@@ -1349,6 +1473,17 @@ export default function App() {
             </button>
           </div>
         )}
+
+        <button
+          type="button"
+          onClick={() => {
+            setProfileOpen(false);
+            openOnboarding();
+          }}
+          className="mt-4 w-full py-2 rounded-xl text-xs font-semibold text-slate-400 hover:text-[#c8ff00] transition-colors"
+        >
+          How it works · Replay quick intro
+        </button>
       </ModernDialog>
 
       {/* Restore Account Dialog */}
@@ -1413,6 +1548,29 @@ export default function App() {
           </Suspense>
         )}
       </ModernDialog>
+
+      {/* Onboarding Story Intro (lazy-loaded on first visit or replay) */}
+      {onboardingOpen && (
+        <Suspense fallback={null}>
+          <OnboardingStoryModal
+            open={onboardingOpen}
+            onClose={markOnboardingSeen}
+            hasLeague={Boolean(activeLeague)}
+            welcomeLeagueName={onboardingWelcomeLeague}
+            onCreateLeague={() => {
+              setDialogError('');
+              setCreateLeagueOpen(true);
+            }}
+            onJoinLeague={() => {
+              setDialogError('');
+              setJoinLeagueOpen(true);
+            }}
+            onStartPicking={() => {
+              switchTab('picks');
+            }}
+          />
+        </Suspense>
+      )}
 
       {/* Toast Notification */}
       {toast && (

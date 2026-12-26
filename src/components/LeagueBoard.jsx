@@ -52,6 +52,7 @@ export default function LeagueBoard({
   onOpenMemberReceipt,
   onOpenCreateLeague,
   onOpenJoinLeague,
+  onOpenOnboarding,
   onNotify,
 }) {
   const [copiedCode, setCopiedCode] = useState(false);
@@ -411,6 +412,15 @@ export default function LeagueBoard({
                 <p>
                   <span className="font-bold text-emerald-300">Honour system scoring:</span> Players can mark their own picks, and the host can override outcomes anytime.
                 </p>
+                {onOpenOnboarding && (
+                  <button
+                    type="button"
+                    onClick={onOpenOnboarding}
+                    className="mt-1 inline-flex items-center gap-1 text-[11px] font-bold text-[#c8ff00] hover:underline"
+                  >
+                    <Info size={12} /> Replay quick intro
+                  </button>
+                )}
               </div>
             )}
           </div>

@@ -288,3 +288,98 @@ dialog.modern-dialog::backdrop {
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
+
+/* Onboarding Story Carousel & Lightweight Animations (Modern Web Guidance) */
+.onboarding-track {
+  display: flex;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain;
+  touch-action: pan-x;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .onboarding-track {
+    scroll-behavior: smooth;
+  }
+}
+
+.onboarding-slide {
+  flex: 0 0 100%;
+  scroll-snap-align: center;
+  scroll-snap-stop: always;
+}
+
+@keyframes ob-float {
+  0%, 100% {
+    transform: translateY(0) rotate(-3deg);
+  }
+  50% {
+    transform: translateY(-6px) rotate(-1.5deg);
+  }
+}
+
+@keyframes ob-bar-sweep {
+  0%, 100% {
+    transform: scaleX(0.35);
+  }
+  50% {
+    transform: scaleX(0.88);
+  }
+}
+
+@keyframes ob-veto-pulse {
+  0%, 45% {
+    transform: scale(1);
+    border-color: rgba(251, 191, 36, 0.55);
+    background-color: rgba(245, 158, 11, 0.18);
+    color: #fde68a;
+  }
+  55%, 100% {
+    transform: scale(1.04);
+    border-color: rgba(244, 63, 94, 0.65);
+    background-color: rgba(244, 63, 94, 0.25);
+    color: #fecdd3;
+  }
+}
+
+@keyframes ob-fade-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.ob-receipt-float {
+  animation: ob-float 3.4s ease-in-out infinite;
+}
+
+.ob-bar-sweep {
+  transform-origin: left center;
+  animation: ob-bar-sweep 3s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.ob-veto-cycle {
+  animation: ob-veto-pulse 3.6s ease-in-out infinite;
+}
+
+.ob-slide-enter {
+  animation: ob-fade-rise 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ob-receipt-float,
+  .ob-bar-sweep,
+  .ob-veto-cycle,
+  .ob-slide-enter {
+    animation: none !important;
+  }
+
+  .ob-bar-sweep {
+    transform: scaleX(0.75);
+  }
+}

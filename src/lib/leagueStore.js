@@ -240,6 +240,16 @@ export async function createFirestoreLeague({ name, user }) {
   return { id: leagueRef.id, code };
 }
 
+export async function lookupFirestoreLeagueByCode(code) {
+  const normalized = (code || '').trim().toUpperCase();
+  if (!normalized || normalized.length < 4 || !db) return null;
+  const q = query(collection(db, 'leagues'), where('code', '==', normalized));
+  const snap = await getDocs(q);
+  if (snap.empty) return null;
+  const docSnap = snap.docs[0];
+  return { id: docSnap.id, ...docSnap.data() };
+}
+
 export async function joinFirestoreLeagueByCode({ code, user }) {
   const normalized = code.trim().toUpperCase();
   const q = query(collection(db, 'leagues'), where('code', '==', normalized));
