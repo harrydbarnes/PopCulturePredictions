@@ -254,7 +254,7 @@ export default function PredictionBuilder({
               ? 'Slip full! Delete a pick to free up credits.'
               : hitsZero
               ? `${selectedTier.label} (−${selectedTierCost}cr) uses your last ${selectedTierCost === 1 ? 'credit' : 'credits'} of ${MAX_SLIP_CREDITS}.`
-              : `${selectedTier.label} (−${selectedTierCost}cr) selected · ${MAX_SLIP_CREDITS} credits total. Higher confidence = fewer picks.`}
+              : `${MAX_SLIP_CREDITS} credits to fill your slip. Play it safe for more picks, or go big for fewer.`}
           </p>
         </div>
 

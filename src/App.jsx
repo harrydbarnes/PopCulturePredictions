@@ -787,8 +787,8 @@ export default function App() {
               </span>
             </div>
             {!countdown.locked && (
-              <span className="shrink-0 px-2 py-0.5 rounded-full bg-[#c8ff00]/15 border border-[#c8ff00]/30 text-[10px] font-bold text-[#c8ff00] whitespace-nowrap">
-                +1 early<span className="hidden sm:inline"> bonus</span>
+              <span className="shrink-0 px-2 py-0.5 rounded-full bg-rose-500/15 border border-rose-500/30 text-[10px] font-bold text-rose-300 whitespace-nowrap">
+                −1<span className="hidden sm:inline"> pt</span> if late
               </span>
             )}
           </div>

@@ -34,16 +34,16 @@ export const CONFIDENCE_TIERS = {
   },
   wildcard: {
     id: 'wildcard',
-    label: 'Wildcard',
+    label: 'Punt',
     points: 5,
     cost: 3,
     badge: '+5 PTS',
-    description: 'Unhinged chaos call',
+    description: 'Big-swing chaos call',
   },
 };
 
 export const BONUS_POINTS = {
-  EARLY_LOCK_IN: 1,
+  LATE_PENALTY: -1,
   LONE_WOLF: 2,
 };
 
@@ -137,7 +137,7 @@ export function calculateMemberScore(member, predictions, memberCount = 1) {
   const mine = predictions.filter((p) => p.uid === member.uid);
   const activeMine = mine.filter((p) => !isPredictionVetoed(p, memberCount));
   const hitPoints = activeMine.reduce((sum, p) => sum + getPredictionPoints(p, memberCount), 0);
-  const earlyBonus = activeMine.length > 0 && member.lockedInEarly ? BONUS_POINTS.EARLY_LOCK_IN : 0;
+  const latePenalty = activeMine.length > 0 && !member.lockedInEarly ? BONUS_POINTS.LATE_PENALTY : 0;
   const hits = activeMine.filter((p) => p.status === 'hit').length;
   const missed = activeMine.filter((p) => p.status === 'missed').length;
   const pending = activeMine.filter((p) => p.status === 'pending').length;
@@ -145,15 +145,15 @@ export function calculateMemberScore(member, predictions, memberCount = 1) {
   const potential = activeMine.reduce((sum, p) => sum + getPotentialPoints(p, memberCount), 0);
 
   return {
-    total: hitPoints + earlyBonus,
+    total: hitPoints + latePenalty,
     hitPoints,
-    earlyBonus,
+    latePenalty,
     hits,
     missed,
     pending,
     vetoed,
     count: activeMine.length,
-    potential: potential + earlyBonus,
+    potential: potential + latePenalty,
   };
 }
 

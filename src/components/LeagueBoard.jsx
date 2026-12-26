@@ -194,7 +194,7 @@ export default function LeagueBoard({
               <h3 className="font-display text-xl font-extrabold text-white">Leaderboard</h3>
             </div>
             <p className="text-xs font-mono-receipt text-slate-400 mt-1">
-              Early Lock +1 · Lone Wolf +2
+              Lone Wolf +2 · Late −1
             </p>
           </div>
 

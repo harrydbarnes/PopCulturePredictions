@@ -118,7 +118,7 @@ export default function ReceiptShareCard({ member, predictions, league, memberCo
     }
   };
 
-  const formatPts = (n) => `${n} ${n === 1 ? 'PT' : 'PTS'}`;
+  const formatPts = (n) => `${n} ${Math.abs(n) === 1 ? 'PT' : 'PTS'}`;
 
   return (
     <div id="receipt-share-controls" className="scroll-mt-3 flex flex-col items-center gap-3.5">
@@ -252,10 +252,12 @@ export default function ReceiptShareCard({ member, predictions, league, memberCo
             className="font-mono-receipt text-xs mt-5 pt-3 border-t border-dashed space-y-1.5"
             style={{ borderColor: style.border }}
           >
-            <div className="flex justify-between" style={{ color: style.muted }}>
-              <span>EARLY LOCK-IN BONUS</span>
-              <span>{member.lockedInEarly ? '+1 PT' : '0 PTS'}</span>
-            </div>
+            {score.latePenalty < 0 && (
+              <div className="flex justify-between" style={{ color: style.muted }}>
+                <span>LATE LOCK-IN PENALTY</span>
+                <span>{score.latePenalty} PT</span>
+              </div>
+            )}
             <div className="flex justify-between" style={{ color: style.muted }}>
               <span>MAX POTENTIAL</span>
               <span>{formatPts(score.potential)}</span>
