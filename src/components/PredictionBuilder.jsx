@@ -10,6 +10,7 @@ import {
   isPredictionVetoed,
 } from '../lib/scoring';
 import AttenboroughShameModal, { isAttenboroughDeathPick } from './AttenboroughShameModal';
+import ModernDialog from './ModernDialog';
 
 const PROMPTS_2027 = [
   { category: 'music', emoji: '🎵', tier: 'bold', text: 'Rihanna finally announces a 2027 stadium world tour' },
@@ -26,10 +27,12 @@ export default function PredictionBuilder({
   predictions,
   currentUser,
   memberCount = 1,
+  leagueName = '',
   isLocked = false,
   onAddPrediction,
   onEditPrediction,
   onDeletePrediction,
+  onClearPredictions,
   onOpenReceipt,
 }) {
   const [text, setText] = useState('');
@@ -40,6 +43,8 @@ export default function PredictionBuilder({
   const [editingId, setEditingId] = useState(null);
   const [editText, setEditText] = useState('');
   const [savingEdit, setSavingEdit] = useState(false);
+  const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
+  const [clearing, setClearing] = useState(false);
   const [budgetOutOfView, setBudgetOutOfView] = useState(false);
   const [composerInView, setComposerInView] = useState(true);
 
@@ -476,13 +481,25 @@ export default function PredictionBuilder({
               {currentUser.displayName}&apos;s Picks
             </h2>
           </div>
-          <button
-            type="button"
-            onClick={onOpenReceipt}
-            className="px-4 py-2 rounded-full bg-[#ff3b6b] hover:bg-[#ff527d] text-white font-bold text-sm transition-colors shadow-lg shadow-[#ff3b6b]/20"
-          >
-            Preview Receipt Card
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {!isLocked && myPredictions.length > 0 && onClearPredictions && (
+              <button
+                type="button"
+                onClick={() => setClearConfirmOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-full bg-white/5 hover:bg-rose-500/15 border border-white/10 hover:border-rose-500/40 text-slate-300 hover:text-rose-300 font-semibold text-xs transition-colors"
+              >
+                <Trash2 size={13} />
+                Clear picks
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onOpenReceipt}
+              className="px-4 py-2 rounded-full bg-[#ff3b6b] hover:bg-[#ff527d] text-white font-bold text-sm transition-colors shadow-lg shadow-[#ff3b6b]/20"
+            >
+              Preview Receipt Card
+            </button>
+          </div>
         </div>
 
         {myPredictions.length === 0 ? (
@@ -614,6 +631,52 @@ export default function PredictionBuilder({
           </ul>
         )}
       </section>
+
+      {/* Clear Picks Confirmation Modal */}
+      <ModernDialog
+        open={clearConfirmOpen}
+        onClose={() => {
+          if (!clearing) setClearConfirmOpen(false);
+        }}
+        title="Clear all picks?"
+        subtitle={`Remove all ${myPredictions.length} pick${myPredictions.length === 1 ? '' : 's'} from ${leagueName || 'this league'}.`}
+      >
+        <div className="space-y-4">
+          <p className="text-sm text-slate-300 leading-relaxed">
+            All <span className="font-bold text-[#c8ff00]">{MAX_SLIP_CREDITS} credits</span> will be refunded so you can start fresh. Your name, emoji, recovery code, and league membership stay safe.
+          </p>
+          <div className="flex items-center gap-2.5 pt-1">
+            <button
+              type="button"
+              disabled={clearing}
+              onClick={() => setClearConfirmOpen(false)}
+              className="flex-1 min-h-[44px] px-4 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-200 font-bold text-sm transition-colors disabled:opacity-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={clearing}
+              onClick={async () => {
+                if (clearing) return;
+                setClearing(true);
+                try {
+                  await onClearPredictions?.();
+                  cancelEditing();
+                  setClearConfirmOpen(false);
+                } catch {
+                  // Error toast already shown by parent
+                } finally {
+                  setClearing(false);
+                }
+              }}
+              className="flex-1 min-h-[44px] px-4 py-2.5 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-display font-extrabold text-sm transition-colors disabled:opacity-50"
+            >
+              {clearing ? 'Clearing...' : `Clear ${myPredictions.length} pick${myPredictions.length === 1 ? '' : 's'}`}
+            </button>
+          </div>
+        </div>
+      </ModernDialog>
     </div>
   );
 }

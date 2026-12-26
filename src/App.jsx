@@ -444,6 +444,32 @@ export default function App() {
     }));
   };
 
+  const handleClearPredictions = async () => {
+    if (!activeLeague || countdown.locked) return;
+    const mine = predictions.filter((p) => p.uid === currentUser.uid);
+    if (mine.length === 0) return;
+
+    try {
+      if (isFirebaseConfigured) {
+        await Promise.all(mine.map((p) => deleteFirestorePrediction(activeLeague.id, p.id)));
+      } else {
+        setLocalState((prev) => ({
+          ...prev,
+          predictionsByLeague: {
+            ...prev.predictionsByLeague,
+            [activeLeague.id]: (prev.predictionsByLeague[activeLeague.id] || []).filter(
+              (p) => p.uid !== currentUser.uid
+            ),
+          },
+        }));
+      }
+      showToast('Cleared your picks — 12 credits refunded!');
+    } catch (err) {
+      showToast(err?.message || 'Could not clear picks. Please try again.', 'error');
+      throw err;
+    }
+  };
+
   const resolveUserWithDisplayName = async (inputName) => {
     const cleanName = (inputName || '').trim() || currentUser.displayName || 'Player';
     if (isFirebaseConfigured) {
@@ -658,21 +684,16 @@ export default function App() {
           headerHidden ? 'is-hidden' : ''
         } sticky top-0 z-30 backdrop-blur-xl bg-[#09090f]/80 border-b border-white/10`}
       >
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-2.5 sm:py-3 flex flex-wrap items-center justify-between gap-x-2 gap-y-2.5 sm:gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
             <img
               src={`${import.meta.env.BASE_URL}icon-27.jpg`}
               alt="PopCulture 2027 logo"
-              className="w-10 h-10 rounded-xl object-cover border border-white/10 shadow-md"
+              className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl object-cover border border-white/10 shadow-md shrink-0"
             />
-            <div>
-              <h1 className="font-display text-lg font-extrabold tracking-tight text-white leading-none">
-                PopCulture 2027
-              </h1>
-              <p className="text-[11px] font-mono-receipt text-slate-400">
-                PREDICT · COMPETE · PRINT RECEIPT
-              </p>
-            </div>
+            <h1 className="font-display text-[15px] sm:text-lg font-extrabold tracking-tight text-white leading-none whitespace-nowrap">
+              PopCulture 2027
+            </h1>
           </div>
 
           {/* Center Tabs */}
@@ -718,45 +739,56 @@ export default function App() {
             </button>
           </nav>
 
-          {/* Right Controls */}
-          <div className="order-2 sm:order-3 flex items-center gap-2">
+          {/* Right Profile Trigger (emoji + initial on mobile, full name on sm+) */}
+          <div className="order-2 sm:order-3 flex items-center shrink-0">
             <button
               type="button"
               onClick={openProfileDialog}
-              className="inline-flex items-center gap-2 min-h-[40px] px-3.5 py-1.5 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-bold text-white transition-colors"
+              aria-label={`Profile: ${currentUser.displayName}`}
+              title={currentUser.displayName}
+              className="inline-flex items-center gap-1.5 sm:gap-2 min-h-[38px] sm:min-h-[40px] px-2.5 sm:px-3.5 py-1.5 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-bold text-white transition-colors"
             >
-              <span>{currentUser.avatarEmoji}</span>
-              <span className="max-w-[90px] truncate">{currentUser.displayName}</span>
-              <User size={13} className="text-slate-400" />
+              <span aria-hidden="true">{currentUser.avatarEmoji}</span>
+              <span className="sm:hidden font-mono-receipt">
+                {(currentUser.displayName || 'Player').trim().charAt(0).toUpperCase() || 'P'}
+              </span>
+              <span className="hidden sm:inline max-w-[90px] truncate">{currentUser.displayName}</span>
+              <User size={13} className="hidden sm:inline text-slate-400" />
             </button>
           </div>
         </div>
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 pt-6 pb-24 sm:pt-8 sm:pb-12">
-        {/* 2027 Lock Countdown Banner (hidden on Share Card so receipt starts higher on screen) */}
+      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 pt-5 pb-24 sm:pt-7 sm:pb-12">
+        {/* 2027 Lock Countdown Bar (hidden on Share Card so receipt starts higher on screen) */}
         {activeTab !== 'receipt' && (
           <div
-            className={`mb-5 px-4 py-2.5 rounded-2xl border flex flex-wrap items-center justify-between gap-2 text-xs font-mono-receipt ${
+            className={`mb-5 px-3.5 py-2 rounded-2xl border flex items-center justify-between gap-2 text-[11px] sm:text-xs font-mono-receipt ${
               countdown.locked
                 ? 'bg-rose-500/10 border-rose-500/30 text-rose-200'
                 : 'bg-[#c8ff00]/10 border-[#c8ff00]/30 text-[#e8ff8a]'
             }`}
           >
-            <div className="flex items-center gap-2 font-bold">
-              {countdown.locked ? <Lock size={14} className="text-rose-400" /> : <Hourglass size={14} className="text-[#c8ff00]" />}
+            <div className="flex items-center gap-1.5 font-bold min-w-0 truncate">
               {countdown.locked ? (
-                <span>2027 SLIPS LOCKED · No more edits — time to watch the chaos unfold</span>
+                <Lock size={13} className="text-rose-400 shrink-0" />
               ) : (
-                <span>
-                  {countdown.days}d {countdown.hours}h {countdown.minutes}m until 2027 locks — what you waiting for?
-                </span>
+                <Hourglass size={13} className="text-[#c8ff00] shrink-0" />
               )}
+              <span className="truncate">
+                {countdown.locked ? (
+                  '2027 slips locked — watch the chaos unfold'
+                ) : countdown.days > 0 ? (
+                  `${countdown.days}d ${countdown.hours}h — what you waiting for?`
+                ) : (
+                  `${countdown.hours}h ${countdown.minutes}m — what you waiting for?`
+                )}
+              </span>
             </div>
             {!countdown.locked && (
-              <span className="text-[11px] text-slate-300">
-                Lock in before Jan 1 for +1 Early Bonus
+              <span className="shrink-0 px-2 py-0.5 rounded-full bg-[#c8ff00]/15 border border-[#c8ff00]/30 text-[10px] font-bold text-[#c8ff00] whitespace-nowrap">
+                +1 early<span className="hidden sm:inline"> bonus</span>
               </span>
             )}
           </div>
@@ -768,8 +800,11 @@ export default function App() {
               <p className="text-xs font-mono-receipt uppercase tracking-widest text-[#c8ff00]">
                 Welcome to PopCulture 2027
               </p>
-              <p className="text-sm sm:text-base font-bold text-white mt-0.5">
-                Start a league with friends, join with an invite code, or just drop your first pick below.
+              <p className="font-display text-lg sm:text-xl font-extrabold text-white mt-1 leading-tight">
+                Predict. Compete. Keep the receipt.
+              </p>
+              <p className="text-xs sm:text-sm text-slate-300 mt-1">
+                Start a league with friends, join with an invite code, or drop your first pick below.
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -813,10 +848,12 @@ export default function App() {
               predictions={predictions}
               currentUser={currentUser}
               memberCount={members.length}
+              leagueName={activeLeague?.name || ''}
               isLocked={countdown.locked}
               onAddPrediction={handleAddPrediction}
               onEditPrediction={handleUpdatePrediction}
               onDeletePrediction={handleDeletePrediction}
+              onClearPredictions={handleClearPredictions}
               onOpenReceipt={() =>
                 switchTab('receipt', { scrollTargetSelector: '#receipt-share-controls' })
               }
