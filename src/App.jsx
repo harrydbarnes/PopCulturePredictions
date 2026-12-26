@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Sparkles,
   Trophy,
   Receipt,
   ListChecks,
@@ -60,15 +59,18 @@ export default function App() {
   const [countdown, setCountdown] = useState(() => get2027Countdown());
   const [headerHidden, setHeaderHidden] = useState(false);
   const headerRef = useRef(null);
+  const ignoreScrollUntilRef = useRef(0);
 
   useEffect(() => {
     const timer = setInterval(() => setCountdown(get2027Countdown()), 60000);
     return () => clearInterval(timer);
   }, []);
 
-  // Hide mobile header smoothly on scroll down; reveal on scroll up or near top
+  // Hide mobile header smoothly on scroll down; require deliberate upward scroll to reveal
   useEffect(() => {
     let lastY = Math.max(0, window.scrollY || 0);
+    let lastDir = 0; // 1 = down, -1 = up
+    let accumulated = 0;
     let ticking = false;
 
     const handleScroll = () => {
@@ -79,11 +81,40 @@ export default function App() {
         const y = Math.max(0, Math.min(window.scrollY || 0, maxScroll));
         const headerHeight = headerRef.current?.offsetHeight || 120;
 
+        if (Date.now() < ignoreScrollUntilRef.current) {
+          lastY = y;
+          accumulated = 0;
+          lastDir = 0;
+          ticking = false;
+          return;
+        }
+
         if (y <= headerHeight) {
           setHeaderHidden(false);
+          accumulated = 0;
+          lastDir = 0;
           lastY = y;
-        } else if (Math.abs(y - lastY) >= 8) {
-          setHeaderHidden(y > lastY);
+          ticking = false;
+          return;
+        }
+
+        const delta = y - lastY;
+        if (Math.abs(delta) > 2) {
+          const dir = delta > 0 ? 1 : -1;
+          if (dir !== lastDir) {
+            accumulated = Math.abs(delta);
+            lastDir = dir;
+          } else {
+            accumulated += Math.abs(delta);
+          }
+
+          if (dir === 1 && accumulated >= 32) {
+            setHeaderHidden(true);
+            accumulated = 0;
+          } else if (dir === -1 && accumulated >= 84) {
+            setHeaderHidden(false);
+            accumulated = 0;
+          }
           lastY = y;
         }
         ticking = false;
@@ -228,8 +259,31 @@ export default function App() {
     [members, currentUser]
   );
 
-  const switchTab = (nextTab) => {
-    if (nextTab === activeTab) return;
+  const switchTab = (nextTab, options = {}) => {
+    if (nextTab === activeTab && !options.scrollTargetSelector) return;
+    ignoreScrollUntilRef.current = Date.now() + 750;
+
+    if (options.scrollTargetSelector) {
+      startViewTransitionSafe(() => setActiveTab(nextTab), '#view-heading');
+      setTimeout(() => {
+        requestAnimationFrame(() => {
+          const target = document.querySelector(options.scrollTargetSelector);
+          const headerHeight = headerRef.current?.offsetHeight || 120;
+          if (!target) {
+            setHeaderHidden(false);
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+            return;
+          }
+          const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+          const rawTop = window.scrollY + target.getBoundingClientRect().top - 12;
+          const finalY = Math.max(0, Math.min(rawTop, maxScroll));
+          setHeaderHidden(finalY > headerHeight);
+          window.scrollTo({ top: finalY, behavior: 'smooth' });
+        });
+      }, 60);
+      return;
+    }
+
     setHeaderHidden(false);
     window.scrollTo({ top: 0, behavior: 'instant' });
     startViewTransitionSafe(() => setActiveTab(nextTab), '#view-heading');
@@ -681,30 +735,32 @@ export default function App() {
 
       {/* Main Content */}
       <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 pt-6 pb-24 sm:pt-8 sm:pb-12">
-        {/* 2027 Lock Countdown Banner */}
-        <div
-          className={`mb-5 px-4 py-2.5 rounded-2xl border flex flex-wrap items-center justify-between gap-2 text-xs font-mono-receipt ${
-            countdown.locked
-              ? 'bg-rose-500/10 border-rose-500/30 text-rose-200'
-              : 'bg-[#c8ff00]/10 border-[#c8ff00]/30 text-[#e8ff8a]'
-          }`}
-        >
-          <div className="flex items-center gap-2 font-bold">
-            {countdown.locked ? <Lock size={14} className="text-rose-400" /> : <Hourglass size={14} className="text-[#c8ff00]" />}
-            {countdown.locked ? (
-              <span>2027 SLIPS LOCKED · No more edits — time to watch the chaos unfold</span>
-            ) : (
-              <span>
-                {countdown.days}d {countdown.hours}h {countdown.minutes}m until 2027 locks — what you waiting for?
+        {/* 2027 Lock Countdown Banner (hidden on Share Card so receipt starts higher on screen) */}
+        {activeTab !== 'receipt' && (
+          <div
+            className={`mb-5 px-4 py-2.5 rounded-2xl border flex flex-wrap items-center justify-between gap-2 text-xs font-mono-receipt ${
+              countdown.locked
+                ? 'bg-rose-500/10 border-rose-500/30 text-rose-200'
+                : 'bg-[#c8ff00]/10 border-[#c8ff00]/30 text-[#e8ff8a]'
+            }`}
+          >
+            <div className="flex items-center gap-2 font-bold">
+              {countdown.locked ? <Lock size={14} className="text-rose-400" /> : <Hourglass size={14} className="text-[#c8ff00]" />}
+              {countdown.locked ? (
+                <span>2027 SLIPS LOCKED · No more edits — time to watch the chaos unfold</span>
+              ) : (
+                <span>
+                  {countdown.days}d {countdown.hours}h {countdown.minutes}m until 2027 locks — what you waiting for?
+                </span>
+              )}
+            </div>
+            {!countdown.locked && (
+              <span className="text-[11px] text-slate-300">
+                Lock in before Jan 1 for +1 Early Bonus
               </span>
             )}
           </div>
-          {!countdown.locked && (
-            <span className="text-[11px] text-slate-300">
-              Lock in before Jan 1 for +1 Early Bonus
-            </span>
-          )}
-        </div>
+        )}
 
         {isFirebaseConfigured && !activeLeague && (
           <div className="mb-6 squircle bg-gradient-to-r from-[#161627] via-[#1f1633] to-[#121a2a] border border-[#c8ff00]/30 p-5 flex flex-wrap items-center justify-between gap-4">
@@ -761,7 +817,9 @@ export default function App() {
               onAddPrediction={handleAddPrediction}
               onEditPrediction={handleUpdatePrediction}
               onDeletePrediction={handleDeletePrediction}
-              onOpenReceipt={() => switchTab('receipt')}
+              onOpenReceipt={() =>
+                switchTab('receipt', { scrollTargetSelector: '#receipt-share-controls' })
+              }
             />
           )}
 
@@ -790,16 +848,13 @@ export default function App() {
           )}
 
           {activeTab === 'receipt' && (
-            <div className="space-y-4">
-              <div className="text-center max-w-lg mx-auto mb-6">
-                <span className="inline-flex items-center gap-1.5 text-xs font-mono-receipt uppercase tracking-widest text-[#c8ff00]">
-                  <Sparkles size={13} /> Wrapped-Style Receipt
-                </span>
-                <h2 className="font-display text-3xl font-extrabold text-white mt-1">
+            <div className="space-y-3">
+              <div className="text-center max-w-lg mx-auto">
+                <h2 className="font-display text-2xl sm:text-3xl font-extrabold text-white leading-tight">
                   Your 2027 Share Card
                 </h2>
-                <p className="text-sm text-slate-400 mt-1">
-                  Pick a theme and save a crisp PNG receipt to drop in your group chat.
+                <p className="text-xs sm:text-sm text-slate-400 mt-0.5">
+                  Pick a style and share or save your slip.
                 </p>
               </div>
               <ReceiptShareCard

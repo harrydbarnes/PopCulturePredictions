@@ -217,7 +217,7 @@ export default function PredictionBuilder({
             >
               {showPreview ? (
                 <>
-                  {remainingCredits} → {afterSubmitCredits} / {MAX_SLIP_CREDITS} left
+                  {remainingCredits} → {afterSubmitCredits} credits left
                 </>
               ) : (
                 <>
@@ -248,8 +248,8 @@ export default function PredictionBuilder({
               : remainingCredits === 0
               ? 'Slip full! Delete a pick to free up credits.'
               : hitsZero
-              ? `${selectedTier.label} (−${selectedTierCost}cr) uses your last ${selectedTierCost === 1 ? 'credit' : 'credits'}.`
-              : `${selectedTier.label} (−${selectedTierCost}cr) selected · Higher confidence = fewer total picks.`}
+              ? `${selectedTier.label} (−${selectedTierCost}cr) uses your last ${selectedTierCost === 1 ? 'credit' : 'credits'} of ${MAX_SLIP_CREDITS}.`
+              : `${selectedTier.label} (−${selectedTierCost}cr) selected · ${MAX_SLIP_CREDITS} credits total. Higher confidence = fewer picks.`}
           </p>
         </div>
 
@@ -319,15 +319,15 @@ export default function PredictionBuilder({
               </span>
               <span
                 key={`chip-${tier}-${remainingCredits}`}
-                className={`budget-number-pop text-[11px] font-mono-receipt font-bold px-2 py-0.5 rounded-full border tabular-nums ${
+                className={`budget-number-pop text-[11px] font-mono-receipt font-bold px-2.5 py-0.5 rounded-full border tabular-nums ${
                   remainingCredits === 0 || hitsZero
                     ? 'bg-rose-500/15 border-rose-500/35 text-rose-300'
                     : 'bg-[#c8ff00]/10 border-[#c8ff00]/30 text-[#c8ff00]'
                 }`}
               >
                 {showPreview
-                  ? `${remainingCredits} → ${afterSubmitCredits} left`
-                  : `${remainingCredits} / ${MAX_SLIP_CREDITS} left`}
+                  ? `${remainingCredits} → ${afterSubmitCredits} cr left`
+                  : `${remainingCredits} / ${MAX_SLIP_CREDITS} cr left`}
               </span>
             </div>
             <p className="text-[11px] text-slate-500 mb-2">
@@ -386,7 +386,7 @@ export default function PredictionBuilder({
               <>
                 <Plus size={17} strokeWidth={3} className="shrink-0" />
                 <span className="tabular-nums">
-                  Add Pick · −{selectedTierCost}cr ({afterSubmitCredits} left)
+                  Add Pick · −{selectedTierCost}cr ({afterSubmitCredits} cr left)
                 </span>
               </>
             )}
@@ -404,7 +404,7 @@ export default function PredictionBuilder({
             remainingCredits === 0 || hitsZero ? 'border-rose-500/45' : 'border-[#c8ff00]/35'
           } px-4 py-2.5 shadow-[0_14px_40px_rgba(0,0,0,0.65)]`}
         >
-          <div className="flex items-center justify-between gap-2 text-xs font-mono-receipt mb-1.5">
+          <div className="flex items-center justify-between gap-2 text-[11px] sm:text-xs font-mono-receipt mb-1.5">
             <span className="text-slate-300 font-semibold truncate">
               {remainingCredits === 0 ? (
                 'Slip full'
@@ -421,8 +421,8 @@ export default function PredictionBuilder({
               }`}
             >
               {showPreview
-                ? `${remainingCredits} → ${afterSubmitCredits} left`
-                : `${remainingCredits} / ${MAX_SLIP_CREDITS} left`}
+                ? `${remainingCredits} → ${afterSubmitCredits} credits left`
+                : `${remainingCredits} / ${MAX_SLIP_CREDITS} credits left`}
             </span>
           </div>
           <div className="relative h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
@@ -455,9 +455,10 @@ export default function PredictionBuilder({
                 key={i}
                 type="button"
                 onClick={() => applyPrompt(p)}
-                className="text-left text-xs px-3 py-1.5 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 transition-colors"
+                className="flex items-start gap-2 text-left text-xs leading-snug px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-200 transition-colors"
               >
-                {p.emoji} {p.text.slice(0, 34)}...
+                <span className="shrink-0" aria-hidden="true">{p.emoji}</span>
+                <span>{p.text}</span>
               </button>
             ))}
           </div>

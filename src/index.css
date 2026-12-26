@@ -132,7 +132,7 @@ dialog.modern-dialog::backdrop {
 
 /* Scroll-hiding header on mobile (Modern Web Guidance: content-first-noise-reduction) */
 .site-header {
-  transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1);
   will-change: transform;
 }
 

@@ -118,10 +118,12 @@ export default function ReceiptShareCard({ member, predictions, league, memberCo
     }
   };
 
+  const formatPts = (n) => `${n} ${n === 1 ? 'PT' : 'PTS'}`;
+
   return (
-    <div className="flex flex-col items-center gap-5">
+    <div id="receipt-share-controls" className="scroll-mt-3 flex flex-col items-center gap-3.5">
       {/* Theme Switcher + Export */}
-      <div className="w-full max-w-[390px] flex flex-col gap-3">
+      <div className="w-full max-w-[390px] flex flex-col gap-2.5">
         <div className="grid grid-cols-2 gap-2">
           {RECEIPT_THEMES.map((t) => (
             <button
@@ -129,7 +131,7 @@ export default function ReceiptShareCard({ member, predictions, league, memberCo
               type="button"
               onClick={() => setThemeId(t.id)}
               aria-pressed={themeId === t.id}
-              className={`min-h-[40px] px-3 py-2 rounded-xl text-xs font-bold border transition-colors text-center ${
+              className={`min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors text-center ${
                 themeId === t.id
                   ? 'bg-white text-black border-white'
                   : 'bg-white/5 text-slate-300 border-white/10 hover:bg-white/10'
@@ -165,7 +167,7 @@ export default function ReceiptShareCard({ member, predictions, league, memberCo
         </div>
       </div>
 
-      {/* Printable Wrapped-Style Receipt */}
+      {/* Printable Receipt */}
       <div
         ref={receiptRef}
         className="w-full max-w-[390px] select-none drop-shadow-[0_24px_48px_rgba(0,0,0,0.6)]"
@@ -180,7 +182,7 @@ export default function ReceiptShareCard({ member, predictions, league, memberCo
             color: style.text,
           }}
         >
-          {/* Wrapped Graphic Header */}
+          {/* Graphic Header */}
           <div
             className="rounded-2xl p-4 mb-5 relative overflow-hidden"
             style={{
@@ -203,7 +205,7 @@ export default function ReceiptShareCard({ member, predictions, league, memberCo
                 className="px-2 py-0.5 rounded font-bold text-[10px] uppercase"
                 style={{ backgroundColor: style.badgeBg, color: style.badgeText }}
               >
-                {score.total} PTS LIVE
+                {formatPts(score.total)} LIVE
               </span>
             </div>
           </div>
@@ -213,7 +215,7 @@ export default function ReceiptShareCard({ member, predictions, league, memberCo
             className="font-mono-receipt text-[11px] flex justify-between pb-3 mb-3 border-b border-dashed"
             style={{ borderColor: style.border, color: style.muted }}
           >
-            <span>QTY / PREDICTION</span>
+            <span># / PREDICTION</span>
             <span>PTS</span>
           </div>
 
@@ -226,11 +228,11 @@ export default function ReceiptShareCard({ member, predictions, league, memberCo
             <ol className="space-y-2.5 font-mono-receipt text-xs">
               {memberPreds.map((pred, idx) => {
                 const tier = CONFIDENCE_TIERS[pred.tier] || CONFIDENCE_TIERS.safe;
-                const earned = getPredictionPoints(pred);
+                const earned = getPredictionPoints(pred, memberCount);
                 return (
                   <li key={pred.id} className="flex items-start justify-between gap-3 leading-snug">
                     <div className="flex items-start gap-2 min-w-0">
-                      <span className="opacity-60 shrink-0">{String(idx + 1).padStart(2, '0')}</span>
+                      <span className="opacity-60 shrink-0 tabular-nums">{String(idx + 1).padStart(2, '0')}</span>
                       <span className="shrink-0">{pred.emoji}</span>
                       <span className={pred.status === 'missed' ? 'line-through opacity-50' : 'font-semibold'}>
                         {pred.text}
@@ -256,11 +258,11 @@ export default function ReceiptShareCard({ member, predictions, league, memberCo
             </div>
             <div className="flex justify-between" style={{ color: style.muted }}>
               <span>MAX POTENTIAL</span>
-              <span>{score.potential} PTS</span>
+              <span>{formatPts(score.potential)}</span>
             </div>
             <div className="flex justify-between text-base font-extrabold pt-1">
-              <span>TOTAL SCORE</span>
-              <span>{score.total} PTS</span>
+              <span>SCORE SO FAR</span>
+              <span>{formatPts(score.total)}</span>
             </div>
           </div>
 
@@ -280,9 +282,9 @@ export default function ReceiptShareCard({ member, predictions, league, memberCo
                 />
               ))}
             </div>
-            <div className="font-mono-receipt text-[10px] tracking-[0.25em] uppercase opacity-70 flex items-center gap-1">
+            <div className="font-mono-receipt text-[10px] tracking-[0.22em] uppercase opacity-70 flex items-center gap-1">
               <Sparkles size={10} />
-              POPCULTURE 2027 WRAPPED
+              POPCULTURE 2027 · LIVE SLIP
             </div>
           </div>
         </div>
