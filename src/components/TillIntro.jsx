@@ -7,7 +7,6 @@ import {
   PlusCircle,
   Sparkles,
   X,
-  Receipt,
 } from 'lucide-react';
 import { attachDialogFallbacks, closeTopLayerDialog } from '../lib/modernUi';
 import { CONFIDENCE_TIERS, MAX_SLIP_CREDITS } from '../lib/scoring';
@@ -502,7 +501,7 @@ export default function TillIntro({
               </div>
 
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-400/40 text-amber-200 text-[11px] font-bold">
-                <Flame size={12} className="text-amber-300" /> Lone Wolf +1 pt for unique hits
+                <Flame size={12} className="text-amber-300" /> Lone Wolf +1 pt · completely unique picks
               </span>
             </div>
 
@@ -511,8 +510,9 @@ export default function TillIntro({
             </h3>
             <p className="text-sm text-slate-300 mt-2 max-w-[270px] leading-relaxed">
               Mates can veto obvious shouts until{' '}
-              <span className="font-bold text-white whitespace-nowrap">5 Jan</span>. Unique hits
-              earn <span className="font-bold text-amber-300 whitespace-nowrap">+1 pt</span>.
+              <span className="font-bold text-white whitespace-nowrap">5 Jan</span>. Completely
+              unique picks earn{' '}
+              <span className="font-bold text-amber-300 whitespace-nowrap">+1 pt</span>.
             </p>
           </div>
 
@@ -521,38 +521,16 @@ export default function TillIntro({
             role="group"
             aria-roledescription="slide"
             aria-label="4 of 4"
-            className="onboarding-slide px-1 flex flex-col items-center text-center"
+            className="onboarding-slide px-1 flex flex-col items-center justify-center text-center py-6"
           >
-            <div className="h-44 w-full flex flex-col items-center justify-center gap-3 mb-5">
-              <div className="w-20 h-20 rounded-3xl bg-gradient-to-br from-[#c8ff00]/25 via-[#ff3b6b]/20 to-[#38bdf8]/25 border border-white/15 flex items-center justify-center shadow-xl">
-                <Receipt size={34} className="text-[#c8ff00]" />
-              </div>
-              <div className="flex items-center justify-center gap-1.5 text-[11px] font-mono-receipt text-slate-300">
-                <span className="px-2.5 py-1 rounded-full bg-white/5 border border-white/10">
-                  1. Pick
-                </span>
-                <span className="px-2.5 py-1 rounded-full bg-white/5 border border-white/10">
-                  2. Share
-                </span>
-                <span className="px-2.5 py-1 rounded-full bg-white/5 border border-white/10">
-                  3. Track
-                </span>
-              </div>
-              {absPenalty > 0 && (
-                <span className="text-[11px] font-mono-receipt text-amber-300">
-                  Late lock-in: −{absPenalty} {absPenalty === 1 ? 'pt' : 'pts'}
-                </span>
-              )}
-            </div>
-
-            <h3 className="font-display text-xl sm:text-2xl font-extrabold text-white leading-tight">
+            <h3 className="font-display text-2xl sm:text-3xl font-extrabold text-white leading-tight">
               {hasLeague ? 'Time to drop your calls' : 'Ready to play?'}
             </h3>
-            <p className="text-sm text-slate-300 mt-2 max-w-[270px] leading-relaxed">
+            <p className="text-sm text-slate-300 mt-3 max-w-[270px] leading-relaxed">
               No more digging through the group chat. Check picks and scores all year.
             </p>
 
-            <div className="w-full mt-5 space-y-2">
+            <div className="w-full mt-7 space-y-2.5">
               {hasLeague ? (
                 <button
                   type="button"
@@ -589,6 +567,12 @@ export default function TillIntro({
                 </>
               )}
             </div>
+
+            {absPenalty > 0 && (
+              <p className="mt-4 text-[11px] font-mono-receipt text-amber-300/90">
+                Late lock-in: −{absPenalty} {absPenalty === 1 ? 'pt' : 'pts'}
+              </p>
+            )}
           </div>
         </div>
 
