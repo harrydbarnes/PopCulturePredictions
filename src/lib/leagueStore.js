@@ -379,7 +379,7 @@ export function getSavedRecoveryCode() {
   }
 }
 
-export function setSavedRecoveryCode(code) {
+function setSavedRecoveryCode(code) {
   try {
     if (code) {
       localStorage.setItem(RECOVERY_CODE_STORAGE_KEY, code);

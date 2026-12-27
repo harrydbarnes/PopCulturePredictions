@@ -1,16 +1,38 @@
-# React + Vite
+# PopCulture 2027
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Predict. Compete. Keep the receipt.
 
-Currently, two official plugins are available:
+A mobile-first 2027 pop culture prediction league app built with React, Vite, Tailwind CSS, and Firebase (Anonymous Auth + Cloud Firestore, with automatic local-mode fallback when Firebase env vars aren't configured).
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) (or [oxc](https://oxc.rs) when used in [rolldown-vite](https://vite.dev/guide/rolldown)) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+## Features
+- **12-credit slip builder:** Balance `Safe` (`1cr` / `+1 pt`), `Bold` (`2cr` / `+3 pts`), and `Punt` (`3cr` / `+5 pts`) calls before the `1 Jan 2027` lock-in.
+- **Leagues & invite links:** Create or join private leagues via `?join=CODE`, veto obvious picks through `5 Jan 2027` (credits refunded), self-score hits/misses on an honour system, and award `+1 pt` Lone Wolf bonuses for completely unique picks.
+- **Recovery codes:** Restore your account, leagues, and picks on another phone or browser without Google sign-in.
+- **Shareable receipt cards:** Export themed prediction slips as images via `html2canvas`.
 
-## React Compiler
+## Local development
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+```bash
+npm install
+npm run dev
+```
 
-## Expanding the ESLint configuration
+### Scripts
+- `npm run dev`: start Vite dev server
+- `npm run build`: build production bundle to `dist/`
+- `npm run lint`: run ESLint
+- `npm test`: run scoring & highlights unit tests (`src/lib/highlights.test.mjs`)
+- `npm run preview`: preview the production build locally
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+## Firebase configuration
+
+Copy `.env.example` to `.env.local` and fill in your Firebase project values:
+
+- `VITE_FIREBASE_API_KEY`
+- `VITE_FIREBASE_AUTH_DOMAIN`
+- `VITE_FIREBASE_PROJECT_ID`
+- `VITE_FIREBASE_STORAGE_BUCKET`
+- `VITE_FIREBASE_MESSAGING_SENDER_ID`
+- `VITE_FIREBASE_APP_ID`
+
+Pushes to `main` build and deploy automatically to GitHub Pages via `.github/workflows/`.

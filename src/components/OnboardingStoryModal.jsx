@@ -464,7 +464,7 @@ export default function OnboardingStoryModal({
                           <span
                             className={`absolute -bottom-1.5 left-1/2 -translate-x-1/2 inline-flex items-center justify-center min-w-[34px] h-[17px] px-1.5 rounded-full text-[9px] font-extrabold border whitespace-nowrap ${
                               votedNo
-                                ? 'till-vote-no bg-rose-500 border-rose-300/70 text-white'
+                                ? 'ob-vote-no bg-rose-500 border-rose-300/70 text-white'
                                 : 'bg-[#12121d] border-white/25 text-slate-200'
                             }`}
                           >
@@ -474,15 +474,15 @@ export default function OnboardingStoryModal({
                               <span className="inline-flex items-center gap-0.5">
                                 <span className="sr-only">{player.name} is voting</span>
                                 <span
-                                  className="till-dot h-1 w-1 rounded-full bg-current"
+                                  className="ob-dot h-1 w-1 rounded-full bg-current"
                                   aria-hidden="true"
                                 />
                                 <span
-                                  className="till-dot h-1 w-1 rounded-full bg-current"
+                                  className="ob-dot h-1 w-1 rounded-full bg-current"
                                   aria-hidden="true"
                                 />
                                 <span
-                                  className="till-dot h-1 w-1 rounded-full bg-current"
+                                  className="ob-dot h-1 w-1 rounded-full bg-current"
                                   aria-hidden="true"
                                 />
                               </span>

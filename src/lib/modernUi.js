@@ -1,6 +1,6 @@
 let supportsDisplayTransition;
 
-export function canTransitionDisplay() {
+function canTransitionDisplay() {
   if (supportsDisplayTransition !== undefined) return supportsDisplayTransition;
   if (
     typeof window === 'undefined' ||
@@ -19,7 +19,7 @@ export function canTransitionDisplay() {
   return supportsDisplayTransition;
 }
 
-export function supportsTopLayerExit() {
+function supportsTopLayerExit() {
   return typeof window !== 'undefined' && window.CSS?.supports?.('overlay', 'auto') && canTransitionDisplay();
 }
 
@@ -69,24 +69,4 @@ export function attachDialogFallbacks(dialog) {
     dialog.removeEventListener('cancel', onCancel);
     dialog.removeEventListener('click', onClick);
   };
-}
-
-export function startViewTransitionSafe(updateDom, focusSelector) {
-  const routeFocus = () => {
-    if (!focusSelector) return;
-    requestAnimationFrame(() => {
-      document.querySelector(focusSelector)?.focus({ preventScroll: true });
-    });
-  };
-
-  if (typeof document === 'undefined' || !document.startViewTransition) {
-    updateDom();
-    routeFocus();
-    return;
-  }
-
-  const transition = document.startViewTransition(() => {
-    updateDom();
-  });
-  transition.finished.finally(routeFocus);
 }

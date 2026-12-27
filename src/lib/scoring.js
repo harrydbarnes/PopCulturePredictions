@@ -54,9 +54,9 @@ export const REACTION_TYPES = [
   { id: 'nocap', emoji: '🚫🧢', label: 'No Cap' },
 ];
 
-export const LOCK_DATE_2027 = new Date('2027-01-01T00:00:00Z');
+const LOCK_DATE_2027 = new Date('2027-01-01T00:00:00Z');
 // Veto voting stays open through the first five days of 2027 (closes 6 Jan 2027 00:00 UTC)
-export const VETO_WINDOW_END_2027 = new Date('2027-01-06T00:00:00Z');
+const VETO_WINDOW_END_2027 = new Date('2027-01-06T00:00:00Z');
 
 export function get2027Countdown(now = new Date()) {
   const diffMs = LOCK_DATE_2027.getTime() - now.getTime();
