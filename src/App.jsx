@@ -362,6 +362,24 @@ export default function App() {
     }
   }, []);
 
+  // If a returning member opens an invite link for a league they're already in, take them straight to it
+  useEffect(() => {
+    if (!joinLeagueOpen) return;
+    const clean = joinCode.trim().toUpperCase();
+    if (clean.length < 4) return;
+    const myLeagues = isFirebaseConfigured ? fbLeagues : localState.leagues;
+    const alreadyIn = myLeagues.find((l) => (l.code || '').toUpperCase() === clean);
+    if (!alreadyIn) return;
+    if (isFirebaseConfigured) {
+      setFbActiveLeagueId(alreadyIn.id);
+    } else {
+      setLocalState((prev) => ({ ...prev, activeLeagueId: alreadyIn.id }));
+    }
+    setJoinLeagueOpen(false);
+    setJoinCode('');
+    showToast(`Welcome back to ${alreadyIn.name}!`);
+  }, [joinLeagueOpen, joinCode, fbLeagues, localState.leagues, showToast]);
+
   // Look up league details when Join dialog is open so invite links feel personal
   useEffect(() => {
     if (!joinLeagueOpen) {

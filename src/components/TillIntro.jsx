@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
-  Flame,
   LogIn,
   PlusCircle,
   Sparkles,
@@ -499,10 +498,6 @@ export default function TillIntro({
                   {votes >= 2 ? 'Majority voted no. Pick vetoed and credits refunded.' : ''}
                 </span>
               </div>
-
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-400/40 text-amber-200 text-[11px] font-bold">
-                <Flame size={12} className="text-amber-300" /> Lone Wolf +1 pt · completely unique picks
-              </span>
             </div>
 
             <h3 className="font-display text-xl sm:text-2xl font-extrabold text-white leading-tight">
@@ -526,8 +521,13 @@ export default function TillIntro({
             <h3 className="font-display text-2xl sm:text-3xl font-extrabold text-white leading-tight">
               {hasLeague ? 'Time to drop your calls' : 'Ready to play?'}
             </h3>
-            <p className="text-sm text-slate-300 mt-3 max-w-[270px] leading-relaxed">
-              No more digging through the group chat. Check picks and scores all year.
+            {absPenalty > 0 && (
+              <p className="mt-2 text-xs font-mono-receipt font-bold text-amber-300">
+                Don&apos;t be late! −{absPenalty} {absPenalty === 1 ? 'pt' : 'pts'} for late lock-in.
+              </p>
+            )}
+            <p className="text-sm text-slate-300 mt-3 max-w-[280px] leading-relaxed">
+              Revisit anytime or tap your league link to pick up where you left off.
             </p>
 
             <div className="w-full mt-7 space-y-2.5">
@@ -567,12 +567,6 @@ export default function TillIntro({
                 </>
               )}
             </div>
-
-            {absPenalty > 0 && (
-              <p className="mt-4 text-[11px] font-mono-receipt text-amber-300/90">
-                Late lock-in: −{absPenalty} {absPenalty === 1 ? 'pt' : 'pts'}
-              </p>
-            )}
           </div>
         </div>
 
@@ -580,7 +574,7 @@ export default function TillIntro({
           {announcement}
         </p>
 
-        {/* Bottom Prev / Next Controls */}
+        {/* Bottom Prev / Next / Done Controls */}
         <div className="mt-5 pt-4 border-t border-white/10 flex items-center justify-between gap-3">
           <button
             type="button"
@@ -608,7 +602,13 @@ export default function TillIntro({
               <ChevronRight size={15} />
             </button>
           ) : (
-            <span className="w-[74px]" aria-hidden="true" />
+            <button
+              type="button"
+              onClick={() => dismissWith()}
+              className="inline-flex items-center justify-center min-h-[40px] px-4 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-white text-xs font-extrabold transition-colors"
+            >
+              Done
+            </button>
           )}
         </div>
       </div>
