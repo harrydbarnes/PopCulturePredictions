@@ -146,6 +146,28 @@ dialog.modern-dialog::backdrop {
   will-change: transform;
 }
 
+/* Sliding yellow active tab pill (compositor transform + width, reduced-motion safe) */
+.tab-indicator {
+  will-change: transform, width;
+  background-color: #c8ff00;
+
+  @media (forced-colors: active) {
+    background-color: Highlight;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .tab-indicator {
+    transition:
+      transform 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+      width 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .tab-panel-enter {
+    animation: ob-fade-rise 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+}
+
 @media (max-width: 639px) {
   .site-header.is-hidden:not(:focus-within) {
     transform: translateY(-100%);

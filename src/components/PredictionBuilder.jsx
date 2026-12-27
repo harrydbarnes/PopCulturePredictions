@@ -20,9 +20,9 @@ const AttenboroughShameModal = lazy(() => import('./AttenboroughShameModal'));
 const PROMPTS_2027 = [
   { category: 'music', emoji: '🎵', tier: 'bold', text: 'Rihanna finally announces a 2027 stadium world tour' },
   { category: 'film', emoji: '🎬', tier: 'safe', text: 'A video game adaptation crosses $1B at the global box office' },
-  { category: 'drama', emoji: '💔', tier: 'bold', text: 'Hollywood power couple splits right before awards season' },
-  { category: 'couples', emoji: '💍', tier: 'bold', text: 'Two A-list pop stars hard-launch a surprise engagement' },
-  { category: 'sport', emoji: '⚽', tier: 'bold', text: 'A Premier League giant finishes outside the top 6' },
+  { category: 'drama', emoji: '💔', tier: 'bold', text: 'Liam and Noel Gallagher have a public feud that makes BBC News' },
+  { category: 'couples', emoji: '💍', tier: 'bold', text: 'Timothée Chalamet and Kylie Jenner get engaged before the end of 2027' },
+  { category: 'sport', emoji: '⚽', tier: 'bold', text: 'Man Utd finish below 8th in the 2026/27 Premier League table' },
   { category: 'tech', emoji: '🤖', tier: 'safe', text: 'An AI-generated influencer lands a major luxury brand deal' },
   { category: 'world', emoji: '🌍', tier: 'wildcard', text: 'A viral meme accidentally sparks an actual parliamentary debate' },
   { category: 'gaming', emoji: '🎮', tier: 'wildcard', text: 'Half-Life 3 gets a surprise teaser trailer' },

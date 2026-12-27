@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Trophy,
   Receipt,
@@ -51,7 +51,6 @@ import {
   isBefore2027Lock,
   isVetoWindowOpen,
 } from './lib/scoring';
-import { startViewTransitionSafe } from './lib/modernUi';
 
 const LeagueBoard = lazy(() => import('./components/LeagueBoard'));
 const ReceiptShareCard = lazy(() => import('./components/ReceiptShareCard'));
@@ -90,6 +89,41 @@ export default function App() {
   const headerRef = useRef(null);
   const ignoreScrollUntilRef = useRef(0);
   const lastRecoverySyncKeyRef = useRef('');
+  const navRef = useRef(null);
+  const tabRefs = useRef({});
+  const tabIndicatorRef = useRef(null);
+  const indicatorReadyRef = useRef(false);
+
+  useLayoutEffect(() => {
+    const syncIndicator = (instant = false) => {
+      const nav = navRef.current;
+      const btn = tabRefs.current[activeTab];
+      const indicator = tabIndicatorRef.current;
+      if (!nav || !btn || !indicator) return;
+
+      if (instant) {
+        indicator.style.transition = 'none';
+      }
+      indicator.style.width = `${btn.offsetWidth}px`;
+      indicator.style.transform = `translate3d(${btn.offsetLeft}px, 0, 0)`;
+      indicator.style.opacity = '1';
+      if (instant) {
+        indicator.getBoundingClientRect();
+        indicator.style.transition = '';
+      }
+    };
+
+    syncIndicator(!indicatorReadyRef.current);
+    indicatorReadyRef.current = true;
+
+    const nav = navRef.current;
+    const btn = tabRefs.current[activeTab];
+    if (!nav || typeof ResizeObserver === 'undefined') return undefined;
+    const ro = new ResizeObserver(() => syncIndicator(true));
+    ro.observe(nav);
+    if (btn) ro.observe(btn);
+    return () => ro.disconnect();
+  }, [activeTab]);
 
   useEffect(() => {
     if (countdown.locked) return undefined;
@@ -403,8 +437,15 @@ export default function App() {
     if (nextTab === activeTab && !options.scrollTargetSelector) return;
     ignoreScrollUntilRef.current = Date.now() + 750;
 
+    const focusHeading = () => {
+      requestAnimationFrame(() => {
+        document.querySelector('#view-heading')?.focus({ preventScroll: true });
+      });
+    };
+
     if (options.scrollTargetSelector) {
-      startViewTransitionSafe(() => setActiveTab(nextTab), '#view-heading');
+      setActiveTab(nextTab);
+      focusHeading();
       setTimeout(() => {
         requestAnimationFrame(() => {
           const target = document.querySelector(options.scrollTargetSelector);
@@ -426,7 +467,8 @@ export default function App() {
 
     setHeaderHidden(false);
     window.scrollTo({ top: 0, behavior: 'instant' });
-    startViewTransitionSafe(() => setActiveTab(nextTab), '#view-heading');
+    setActiveTab(nextTab);
+    focusHeading();
   };
 
   // --- Actions ---
@@ -1040,14 +1082,26 @@ export default function App() {
           </div>
 
           {/* Center Tabs */}
-          <nav aria-label="Primary" className="w-full sm:w-auto sm:order-2 flex items-center justify-center gap-1 p-1 rounded-full bg-white/5 border border-white/10">
+          <nav
+            ref={navRef}
+            aria-label="Primary"
+            className="relative w-full sm:w-auto sm:order-2 flex items-center justify-center gap-1 p-1 rounded-full bg-white/5 border border-white/10"
+          >
+            <span
+              ref={tabIndicatorRef}
+              aria-hidden="true"
+              className="tab-indicator pointer-events-none absolute top-1 bottom-1 left-0 rounded-full opacity-0"
+            />
             <button
+              ref={(el) => {
+                tabRefs.current.picks = el;
+              }}
               type="button"
               onClick={() => switchTab('picks')}
               aria-current={activeTab === 'picks' ? 'page' : undefined}
-              className={`flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 whitespace-nowrap min-h-[40px] px-2.5 sm:px-4 py-1.5 rounded-full text-xs sm:text-sm font-bold transition-colors ${
+              className={`relative z-10 flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 whitespace-nowrap min-h-[40px] px-2.5 sm:px-4 py-1.5 rounded-full text-xs sm:text-sm font-bold transition-colors duration-200 ${
                 activeTab === 'picks'
-                  ? 'bg-[#c8ff00] text-black'
+                  ? 'text-black'
                   : 'text-slate-300 hover:text-white'
               }`}
             >
@@ -1055,12 +1109,15 @@ export default function App() {
               My Picks
             </button>
             <button
+              ref={(el) => {
+                tabRefs.current.league = el;
+              }}
               type="button"
               onClick={() => switchTab('league')}
               aria-current={activeTab === 'league' ? 'page' : undefined}
-              className={`flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 whitespace-nowrap min-h-[40px] px-2.5 sm:px-4 py-1.5 rounded-full text-xs sm:text-sm font-bold transition-colors ${
+              className={`relative z-10 flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 whitespace-nowrap min-h-[40px] px-2.5 sm:px-4 py-1.5 rounded-full text-xs sm:text-sm font-bold transition-colors duration-200 ${
                 activeTab === 'league'
-                  ? 'bg-[#c8ff00] text-black'
+                  ? 'text-black'
                   : 'text-slate-300 hover:text-white'
               }`}
             >
@@ -1068,12 +1125,15 @@ export default function App() {
               Leagues
             </button>
             <button
+              ref={(el) => {
+                tabRefs.current.receipt = el;
+              }}
               type="button"
               onClick={() => switchTab('receipt')}
               aria-current={activeTab === 'receipt' ? 'page' : undefined}
-              className={`flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 whitespace-nowrap min-h-[40px] px-2.5 sm:px-4 py-1.5 rounded-full text-xs sm:text-sm font-bold transition-colors ${
+              className={`relative z-10 flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 whitespace-nowrap min-h-[40px] px-2.5 sm:px-4 py-1.5 rounded-full text-xs sm:text-sm font-bold transition-colors duration-200 ${
                 activeTab === 'receipt'
-                  ? 'bg-[#c8ff00] text-black'
+                  ? 'text-black'
                   : 'text-slate-300 hover:text-white'
               }`}
             >
@@ -1178,7 +1238,7 @@ export default function App() {
         )}
 
         {activeLeague && (!isFirebaseConfigured || readyLeague===activeLeague.id) && <CatchUp key={activeLeague.id+currentUser.uid} leagueId={activeLeague.id} uid={currentUser.uid} members={members} predictions={predictions} penalty={latePenaltyValue}/>}
-        <div id="view-heading" tabIndex={-1} className="outline-none">
+        <div key={activeTab} id="view-heading" tabIndex={-1} className="outline-none tab-panel-enter">
           {activeTab === 'picks' && (
             <PredictionBuilder
               predictions={predictions}
