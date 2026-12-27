@@ -51,6 +51,7 @@ const prefersReducedMotion = () =>
   window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 export default function TillIntro({
+  open = true,
   close,
   play,
   join,
@@ -61,6 +62,7 @@ export default function TillIntro({
 }) {
   const dialogRef = useRef(null);
   const trackRef = useRef(null);
+  const closeRef = useRef(close);
   const titleId = useId();
   const [activeIndex, setActiveIndex] = useState(0);
   const [selectedTierId, setSelectedTierId] = useState('bold');
@@ -70,6 +72,10 @@ export default function TillIntro({
   const pendingTargetRef = useRef(null);
   const rafRef = useRef(0);
   const scrollTimerRef = useRef(null);
+
+  useEffect(() => {
+    closeRef.current = close;
+  }, [close]);
 
   const selectedTier = CONFIDENCE_TIERS[selectedTierId] || CONFIDENCE_TIERS.bold;
   const selectedStyle = TIER_STYLES[selectedTier.id] || TIER_STYLES.bold;
@@ -114,27 +120,41 @@ export default function TillIntro({
     [resetVetoIfEntering]
   );
 
-  // Native <dialog> open/close lifecycle
+  // Native <dialog> listeners (uses ref so parent re-renders never rebind)
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return undefined;
     const detach = attachDialogFallbacks(dialog);
-    const handleClose = () => close?.();
+    const handleClose = () => closeRef.current?.();
     dialog.addEventListener('close', handleClose);
-    if (!dialog.open) {
-      dialog.showModal();
+    return () => {
+      detach();
+      dialog.removeEventListener('close', handleClose);
+    };
+  }, []);
+
+  // Native <dialog> open/close lifecycle synced to open prop
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    if (open && !dialog.open) {
+      settledIndexRef.current = 0;
+      pendingTargetRef.current = null;
+      try {
+        dialog.showModal();
+      } catch {
+        // Ignore if already open or detached in an older WebView
+      }
       requestAnimationFrame(() => {
         if (trackRef.current) {
           trackRef.current.scrollLeft = 0;
           trackRef.current.focus({ preventScroll: true });
         }
       });
+    } else if (!open && dialog.open) {
+      closeTopLayerDialog(dialog);
     }
-    return () => {
-      detach();
-      dialog.removeEventListener('close', handleClose);
-    };
-  }, [close]);
+  }, [open]);
 
   // Run the staggered 3-player veto vote when Slide 3 is active
   useEffect(() => {
@@ -528,8 +548,8 @@ export default function TillIntro({
                 </span>
               </div>
 
-              <p className="text-[10px] font-mono-receipt text-slate-300 bg-white/[0.04] border border-white/10 rounded-full px-3 py-1">
-                &ldquo;New Bond cast&rdquo; vs &ldquo;Bond cast in June&rdquo; = no bonus
+              <p className="text-[10px] font-mono-receipt text-slate-300 bg-white/[0.04] border border-white/10 rounded-full px-3 py-1 whitespace-nowrap">
+                &ldquo;New Bond&rdquo; vs &ldquo;Bond in June&rdquo; = no bonus
               </p>
             </div>
 

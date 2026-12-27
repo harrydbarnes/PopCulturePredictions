@@ -14,7 +14,6 @@ import {
   Unlock,
 } from 'lucide-react';
 import {CatchUp} from './components/Highlights'
-const TillIntro = lazy(() => import('./components/TillIntro'))
 import PredictionBuilder from './components/PredictionBuilder';
 import ModernDialog from './components/ModernDialog';
 import { isFirebaseConfigured } from './lib/firebase';
@@ -225,7 +224,9 @@ export default function App() {
   });
   const [onboardingWelcomeLeague, setOnboardingWelcomeLeague] = useState('');
   const [joinPreview, setJoinPreview] = useState({ status: 'idle', league: null });
-  const [preview,setPreview] = useState(false)
+  const [preview, setPreview] = useState(false);
+  const [previewKey, setPreviewKey] = useState(0);
+  const [TillIntroView, setTillIntroView] = useState(null);
   const [readyLeague,setReadyLeague] = useState(null)
   const [profileOpen, setProfileOpen] = useState(false);
   const [restoreOpen, setRestoreOpen] = useState(false);
@@ -253,6 +254,25 @@ export default function App() {
     setOnboardingWelcomeLeague(leagueName || '');
     setOnboardingOpen(true);
   }, []);
+
+  const closePreview = useCallback(() => {
+    setPreview(false);
+  }, []);
+
+  const openPreview = useCallback(async () => {
+    setProfileOpen(false);
+    try {
+      const mod = await import('./components/TillIntro');
+      setTillIntroView(() => mod.default);
+    } catch {
+      showToast('A newer version is live. Refresh the page to open the preview.', 'error');
+      return;
+    }
+    setTimeout(() => {
+      setPreviewKey((k) => k + 1);
+      setPreview(true);
+    }, 60);
+  }, [showToast]);
 
   // Form states for dialogs
   const [newLeagueName, setNewLeagueName] = useState('');
@@ -1567,7 +1587,13 @@ export default function App() {
         >
           How it works · Replay quick intro
         </button>
-        <button className="w-full py-3 rounded-xl text-sm font-bold text-[#c8ff00] bg-white/5" onClick={()=>{setProfileOpen(false);setPreview(true)}}>Preview · How to play with the till</button>
+        <button
+          type="button"
+          className="w-full py-3 rounded-xl text-sm font-bold text-[#c8ff00] bg-white/5 hover:bg-white/10 transition-colors"
+          onClick={openPreview}
+        >
+          Preview · How to play with the till
+        </button>
       </ModernDialog>
 
       {/* Restore Account Dialog */}
@@ -1657,10 +1683,29 @@ export default function App() {
         </Suspense>
       )}
 
-      {preview && <Suspense fallback={null}><TillIntro penalty={latePenaltyValue} hasLeague={!!activeLeague} close={()=>setPreview(false)}
-        create={()=>{setPreview(false);setDialogError('');setCreateLeagueOpen(true)}}
-        join={()=>{setPreview(false);setDialogError('');setJoinLeagueOpen(true)}}
-        play={()=>{setPreview(false);switchTab('picks')}}/></Suspense>}
+      {preview && TillIntroView && (
+        <TillIntroView
+          key={previewKey}
+          open={preview}
+          penalty={latePenaltyValue}
+          hasLeague={Boolean(activeLeague)}
+          close={closePreview}
+          create={() => {
+            closePreview();
+            setDialogError('');
+            setCreateLeagueOpen(true);
+          }}
+          join={() => {
+            closePreview();
+            setDialogError('');
+            setJoinLeagueOpen(true);
+          }}
+          play={() => {
+            closePreview();
+            switchTab('picks');
+          }}
+        />
+      )}
       {/* Toast Notification */}
       {toast && (
         <div
