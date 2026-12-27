@@ -395,9 +395,7 @@ export default function OnboardingStoryModal({
               {hasLeague ? 'Time to drop your calls' : 'Ready to play?'}
             </h3>
             <p className="text-sm text-slate-300 mt-2 max-w-xs leading-relaxed">
-              {hasLeague
-                ? 'Build your slip, pick a receipt style, and watch the leaderboard unfold in 2027.'
-                : 'Start a league for your group chat, join with a code, or jump straight into your picks.'}
+              No more digging through the group chat. Come back anytime to check every pick and track the table as 2027 unfolds.
             </p>
 
             <div className="w-full mt-5 space-y-2">
