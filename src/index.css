@@ -341,30 +341,6 @@ dialog.modern-dialog::backdrop {
   }
 }
 
-@keyframes ob-bar-sweep {
-  0%, 100% {
-    transform: scaleX(0.35);
-  }
-  50% {
-    transform: scaleX(0.88);
-  }
-}
-
-@keyframes ob-veto-pulse {
-  0%, 45% {
-    transform: scale(1);
-    border-color: rgba(251, 191, 36, 0.55);
-    background-color: rgba(245, 158, 11, 0.18);
-    color: #fde68a;
-  }
-  55%, 100% {
-    transform: scale(1.04);
-    border-color: rgba(244, 63, 94, 0.65);
-    background-color: rgba(244, 63, 94, 0.25);
-    color: #fecdd3;
-  }
-}
-
 @keyframes ob-fade-rise {
   from {
     opacity: 0;
@@ -380,52 +356,18 @@ dialog.modern-dialog::backdrop {
   animation: ob-float 3.4s ease-in-out infinite;
 }
 
-.ob-bar-sweep {
-  transform-origin: left center;
-  animation: ob-bar-sweep 3s cubic-bezier(0.22, 1, 0.36, 1) infinite;
-}
-
-.ob-veto-cycle {
-  animation: ob-veto-pulse 3.6s ease-in-out infinite;
-}
-
-.ob-slide-enter {
-  animation: ob-fade-rise 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .ob-receipt-float,
-  .ob-bar-sweep,
-  .ob-veto-cycle,
-  .ob-slide-enter {
+  .ob-receipt-float {
     animation: none !important;
   }
-
-  .ob-bar-sweep {
-    transform: scaleX(0.75);
-  }
 }
 
-
-.till-stage {
-  display:grid;place-items:center;position:relative;overflow:hidden;
-  min-height:220px;background:radial-gradient(ellipse at top,#37394a,#09090f);
-  border-radius:18px;padding:12px;
-}
-.till-paper {
-  width:min(94%,255px);padding:16px 14px 24px;background:#fffced;color:#16151a;
-  font-size:13px;box-shadow:0 -8px 0 4px #050508;transform:rotate(-3deg);
-  border-bottom:4px dotted #222;
-}
-.till-paper hr {border:0;border-top:1px dashed;margin:8px 0}
-.till-code {height:22px;margin-top:10px;background:repeating-linear-gradient(90deg,#111 0 2px,transparent 2px 4px,#111 4px 8px,transparent 8px 10px,#111 10px 11px,transparent 11px 15px)}
 .ink-mark {
   display:inline-block;border:2px solid currentColor;border-radius:6px;
   padding:4px 8px;transform:rotate(-3deg);font:800 12px var(--font-mono);
   color:#c8ff00;background:#10101a;letter-spacing:.04em;
 }
 .stamp-toast .ink-mark {box-shadow:0 12px 28px rgba(0,0,0,.55)}
-.till-stage .ink-mark {background:#ff4877;color:#09090f}
 .ob-veto-stamp {
   background:#ff4877;
   color:#09090f;
@@ -452,10 +394,8 @@ dialog.modern-dialog::backdrop {
   to {opacity:1;transform:scale(1)}
 }
 @media(prefers-reduced-motion:no-preference){
-  .feed-in,.till-paper {animation:receipt-feed .58s steps(20) backwards}
+  .feed-in {animation:receipt-feed .58s steps(20) backwards}
   .ink-mark {animation:ink-land .2s ease-out backwards}
-  .till-paper ~ .ink-mark {animation-delay:.56s}
-  .till-paper ~ .ink-mark.till-veto-stamp {animation-delay:0s}
   .ob-receipt-float .ob-receipt-stamp {animation-delay:.56s}
   .till-dot {animation:till-dot-bounce 1.2s ease-in-out infinite}
   .till-dot:nth-child(2) {animation-delay:.18s}
