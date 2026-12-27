@@ -64,8 +64,44 @@ const AVATAR_CHOICES = [
   '🤡', '💅', '🥂', '🚀', '🌈', '🧠', '🦝', '🧿',
 ];
 
+const AVATAR_LABELS = {
+  '⚡': 'Lightning bolt',
+  '🪩': 'Mirror ball',
+  '🎬': 'Clapper board',
+  '🔥': 'Fire',
+  '💀': 'Skull',
+  '🎵': 'Musical note',
+  '🏆': 'Trophy',
+  '🔮': 'Crystal ball',
+  '🎮': 'Video game',
+  '🍿': 'Popcorn',
+  '👑': 'Crown',
+  '👽': 'Alien',
+  '🦊': 'Fox',
+  '🦄': 'Unicorn',
+  '🐸': 'Frog',
+  '😈': 'Smiling devil',
+  '🤡': 'Clown',
+  '💅': 'Nail polish',
+  '🥂': 'Clinking glasses',
+  '🚀': 'Rocket',
+  '🌈': 'Rainbow',
+  '🧠': 'Brain',
+  '🦝': 'Raccoon',
+  '🧿': 'Nazar amulet',
+};
+
+const TAB_TITLES = {
+  picks: 'My Picks | PopCulture 2027',
+  league: 'Leagues | PopCulture 2027',
+  receipt: 'Share Card | PopCulture 2027',
+};
+
 export default function App() {
   const [activeTab, setActiveTab] = useState('picks');
+  useEffect(() => {
+    document.title = TAB_TITLES[activeTab] || 'PopCulture 2027';
+  }, [activeTab]);
   const [localState, setLocalState] = useState(() => loadLocalState());
 
   // Firebase state
@@ -1389,6 +1425,7 @@ export default function App() {
             <input
               id="create-display-name"
               type="text"
+              autoComplete="name"
               required
               maxLength={40}
               value={leagueDisplayName}
@@ -1468,6 +1505,7 @@ export default function App() {
             <input
               id="join-display-name"
               type="text"
+              autoComplete="name"
               required
               maxLength={40}
               value={leagueDisplayName}
@@ -1483,6 +1521,9 @@ export default function App() {
             <input
               id="league-code"
               type="text"
+              autoComplete="off"
+              autoCapitalize="characters"
+              spellCheck={false}
               required
               maxLength={12}
               value={joinCode}
@@ -1518,6 +1559,7 @@ export default function App() {
             <input
               id="profile-name"
               type="text"
+              autoComplete="name"
               required
               maxLength={40}
               value={profileName}
@@ -1534,6 +1576,8 @@ export default function App() {
                 <button
                   key={em}
                   type="button"
+                  aria-label={AVATAR_LABELS[em] || em}
+                  aria-pressed={profileEmoji === em}
                   onClick={() => setProfileEmoji(em)}
                   className={`w-10 h-10 rounded-xl text-lg flex items-center justify-center border transition-colors ${
                     profileEmoji === em
@@ -1541,7 +1585,7 @@ export default function App() {
                       : 'bg-white/5 border-white/10 hover:bg-white/10'
                   }`}
                 >
-                  {em}
+                  <span aria-hidden="true">{em}</span>
                 </button>
               ))}
             </div>
@@ -1619,6 +1663,9 @@ export default function App() {
             <input
               id="restore-code"
               type="text"
+              autoComplete="off"
+              autoCapitalize="characters"
+              spellCheck={false}
               required
               maxLength={20}
               value={restoreCodeInput}
@@ -1692,24 +1739,25 @@ export default function App() {
           />
         </Suspense>
       )}
-      {/* Toast Notification */}
-      {toast && (
-        <div
-          role="status"
-          aria-live="polite"
-          className={
-            toast.tone === 'stamp'
-              ? 'stamp-toast pointer-events-none fixed bottom-[max(5.25rem,calc(env(safe-area-inset-bottom)+4.75rem))] left-1/2 -translate-x-1/2 z-50 w-max max-w-[calc(100vw-2rem)] text-center'
-              : `toast-pill fixed bottom-[max(5.25rem,calc(env(safe-area-inset-bottom)+4.75rem))] left-1/2 -translate-x-1/2 z-50 w-max max-w-[calc(100vw-2rem)] text-center px-4 py-2.5 rounded-full text-xs sm:text-sm font-bold shadow-2xl border backdrop-blur-md ${
-                  toast.tone === 'error'
-                    ? 'bg-rose-950/95 border-rose-500/50 text-rose-100'
-                    : 'bg-[#12121d]/95 border-[#c8ff00]/50 text-white'
-                }`
-          }
-        >
-          {toast.message}
-        </div>
-      )}
+      {/* Toast Notification (persistent live region for reliable announcements) */}
+      <div
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        className={
+          !toast
+            ? 'sr-only'
+            : toast.tone === 'stamp'
+            ? 'stamp-toast pointer-events-none fixed bottom-[max(5.25rem,calc(env(safe-area-inset-bottom)+4.75rem))] left-1/2 -translate-x-1/2 z-50 w-max max-w-[calc(100vw-2rem)] text-center'
+            : `toast-pill fixed bottom-[max(5.25rem,calc(env(safe-area-inset-bottom)+4.75rem))] left-1/2 -translate-x-1/2 z-50 w-max max-w-[calc(100vw-2rem)] text-center px-4 py-2.5 rounded-full text-xs sm:text-sm font-bold shadow-2xl border backdrop-blur-md ${
+                toast.tone === 'error'
+                  ? 'bg-rose-950/95 border-rose-500/50 text-rose-100'
+                  : 'bg-[#12121d]/95 border-[#c8ff00]/50 text-white'
+              }`
+        }
+      >
+        {toast?.message}
+      </div>
     </div>
   );
 }

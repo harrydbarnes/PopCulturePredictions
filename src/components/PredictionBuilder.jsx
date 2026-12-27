@@ -329,10 +329,10 @@ export default function PredictionBuilder({
 
         <form onSubmit={handleSubmit} className="space-y-5">
           {/* Emoji Category Tag Picker */}
-          <div>
-            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">
+          <fieldset className="border-0 p-0 m-0 min-w-0">
+            <legend className="block w-full text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">
               1. Pick an Emoji Tag
-            </label>
+            </legend>
             <div className="grid grid-cols-4 gap-2">
               {CATEGORIES.map((cat) => {
                 const active = cat.id === categoryId;
@@ -354,7 +354,7 @@ export default function PredictionBuilder({
                 );
               })}
             </div>
-          </div>
+          </fieldset>
 
           {/* Prediction Input */}
           <div>
@@ -386,9 +386,10 @@ export default function PredictionBuilder({
           </div>
 
           {/* Confidence Tier */}
-          <div>
+          <fieldset className="border-0 p-0 m-0 min-w-0">
+            <legend className="sr-only">3. Confidence Tier</legend>
             <div className="flex items-center justify-between gap-2 mb-1">
-              <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+              <span aria-hidden="true" className="text-xs font-semibold uppercase tracking-wider text-slate-400">
                 3. Confidence Tier
               </span>
               <span
@@ -442,7 +443,7 @@ export default function PredictionBuilder({
                   : `Not enough credits for ${selectedTier.label}. Choose a lower tier or remove a pick.`}
               </p>
             )}
-          </div>
+          </fieldset>
 
           <button
             type="submit"
@@ -652,11 +653,12 @@ export default function PredictionBuilder({
                       </div>
 
                       <textarea
+                        aria-label="Edit prediction"
                         rows={3}
                         maxLength={180}
                         value={editText}
                         onChange={(e) => setEditText(e.target.value)}
-                        className="w-full px-3 py-2 rounded-xl bg-black/50 border border-[#c8ff00] text-white text-base sm:text-sm focus:outline-none resize-none"
+                        className="w-full px-3 py-2 rounded-xl bg-black/50 border border-[#c8ff00] text-white text-base sm:text-sm focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c8ff00] resize-none"
                         autoFocus
                       />
 

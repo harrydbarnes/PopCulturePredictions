@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 
 function feedSound() {
   try {
@@ -22,6 +22,7 @@ function feedSound() {
 export default function Printer({ children, empty, onTear }) {
   const [sound, toggle] = useState(false);
   const [torn, setTorn] = useState(false);
+  const soundId = useId();
   const paper = useRef(null);
   const start = useRef(null);
   const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -55,19 +56,21 @@ export default function Printer({ children, empty, onTear }) {
     <div className="w-full max-w-[390px]">
       {!empty && (
         <div className="flex flex-wrap items-center justify-center gap-3 text-xs mb-3">
-          <button className="bg-white/10 py-3 px-4 rounded-full font-bold" onClick={print}>
+          <button type="button" className="bg-white/10 py-3 px-4 rounded-full font-bold" onClick={print}>
             Print receipt
           </button>
-          <label className="flex gap-1 items-center">
-            <input type="checkbox" checked={sound} onChange={(e) => toggle(e.target.checked)} /> Sound
+          <label htmlFor={soundId} className="inline-flex min-h-[44px] items-center gap-1.5 px-1 cursor-pointer">
+            <input id={soundId} type="checkbox" checked={sound} onChange={(e) => toggle(e.target.checked)} />
+            <span>Sound</span>
           </label>
-          <button className="py-3 underline" onClick={() => window.print()}>
+          <button type="button" className="py-3 underline" onClick={() => window.print()}>
             Print / PDF
           </button>
         </div>
       )}
       {!empty && (
         <button
+          type="button"
           className="block w-full text-center text-xs text-slate-300 pb-2"
           onClick={tear}
           disabled={torn}

@@ -19,6 +19,16 @@
   --font-mono: 'JetBrains Mono', ui-monospace, monospace;
 }
 
+html {
+  scroll-padding-top: 7.5rem;
+}
+
+@media (min-width: 640px) {
+  html {
+    scroll-padding-top: 5.5rem;
+  }
+}
+
 body {
   margin: 0;
   background-color: var(--surface-canvas);
@@ -293,6 +303,16 @@ dialog.modern-dialog::backdrop {
   border-color: var(--accent-acid);
   background-color: rgba(200, 255, 0, 0.1);
   transform: translateY(-1px);
+}
+
+.tier-option:has(input:focus-visible) {
+  outline: 2px solid var(--accent-acid);
+  outline-offset: 2px;
+}
+
+.onboarding-track-wrap:has(.onboarding-track:focus-visible) {
+  outline: 2px solid var(--accent-acid);
+  outline-offset: 4px;
 }
 
 /* Clean horizontal chip scrolling without heavy native scrollbars */

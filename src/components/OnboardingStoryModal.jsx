@@ -287,6 +287,7 @@ export default function OnboardingStoryModal({
         </div>
 
         {/* Scroll-Snap Slide Track */}
+        <div className="onboarding-track-wrap rounded-2xl">
         <div
           ref={trackRef}
           tabIndex={0}
@@ -568,6 +569,7 @@ export default function OnboardingStoryModal({
               )}
             </div>
           </div>
+        </div>
         </div>
 
         <p className="sr-only" role="status" aria-live="polite">

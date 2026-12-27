@@ -152,7 +152,7 @@ export default function ReceiptShareCard({
 
   return (
     <div id="receipt-share-controls" className="scroll-mt-32 flex flex-col items-center gap-3.5">
-      {isOwnCard&&!isEmpty&&<button aria-pressed={review} className="text-sm text-[#c8ff00] py-2" onClick={()=>setReview(!review)}>{review?'Show standard receipt':'View 2027 year in review'}</button>}
+      {isOwnCard&&!isEmpty&&<button type="button" aria-pressed={review} className="text-sm text-[#c8ff00] py-2" onClick={()=>setReview(!review)}>{review?'Show standard receipt':'View 2027 year in review'}</button>}
       {/* Theme Switcher + Export */}
       <div className="w-full max-w-[390px] flex flex-col gap-2.5">
         <div className="grid grid-cols-2 gap-2">
