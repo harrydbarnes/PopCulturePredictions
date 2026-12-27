@@ -214,6 +214,9 @@ export default function App() {
   const [joinLeagueOpen, setJoinLeagueOpen] = useState(() =>
     Boolean(new URLSearchParams(window.location.search).get('join'))
   );
+  const pendingInviteRef = useRef(
+    Boolean(new URLSearchParams(window.location.search).get('join'))
+  );
   const [onboardingOpen, setOnboardingOpen] = useState(() => {
     if (new URLSearchParams(window.location.search).get('join')) return false;
     try {
@@ -375,6 +378,7 @@ export default function App() {
     } else {
       setLocalState((prev) => ({ ...prev, activeLeagueId: alreadyIn.id }));
     }
+    pendingInviteRef.current = false;
     setJoinLeagueOpen(false);
     setJoinCode('');
     showToast(`Welcome back to ${alreadyIn.name}!`);
@@ -952,6 +956,7 @@ export default function App() {
         setLocalState((prev) => ({ ...prev, activeLeagueId: match.id }));
         joinedLeagueName = match.name || '';
       }
+      pendingInviteRef.current = false;
       setJoinCode('');
       setJoinLeagueOpen(false);
       showToast(
@@ -972,6 +977,18 @@ export default function App() {
       setDialogError(err.message || 'Could not join league.');
     }
   };
+
+  const handleJoinDialogClose = useCallback(() => {
+    setJoinLeagueOpen(false);
+    if (pendingInviteRef.current && joinCode.trim()) {
+      pendingInviteRef.current = false;
+      showToast(
+        countdown.locked
+          ? "No rush. Tap your invite link again whenever you're ready."
+          : 'No rush. Tap your invite link again to join before 1 Jan.'
+      );
+    }
+  }, [joinCode, countdown.locked, showToast]);
 
   const handleCopyRecoveryCode = async () => {
     if (!recoveryCode) return;
@@ -1428,7 +1445,7 @@ export default function App() {
       {/* Join League Dialog */}
       <ModernDialog
         open={joinLeagueOpen}
-        onClose={() => setJoinLeagueOpen(false)}
+        onClose={handleJoinDialogClose}
         title={
           joinPreview.status === 'found' && joinPreview.league?.name
             ? `Join ${joinPreview.league.name}`
