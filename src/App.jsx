@@ -497,7 +497,7 @@ export default function App() {
         if (isBefore2027Lock() && !myMemberRecord?.lockedInEarly) {
           updateFirestoreMember(targetLeagueId, currentUser.uid, { lockedInEarly: true }).catch(() => {});
         }
-        showToast(<span className="ink-mark">{{safe:'SAFE',bold:'BOLD',wildcard:'BIG PUNT'}[tier]} · Added to receipt</span>);
+        showToast(<span className="ink-mark">{{safe:'SAFE',bold:'BOLD',wildcard:'BIG PUNT'}[tier]} · Added to receipt</span>, 'stamp');
         return;
       }
 
@@ -531,7 +531,7 @@ export default function App() {
           [activeLeague.id]: [newPred, ...(prev.predictionsByLeague[activeLeague.id] || [])],
         },
       }));
-      showToast(<span className="ink-mark">{{safe:'SAFE',bold:'BOLD',wildcard:'BIG PUNT'}[tier]} · Added to receipt</span>);
+      showToast(<span className="ink-mark">{{safe:'SAFE',bold:'BOLD',wildcard:'BIG PUNT'}[tier]} · Added to receipt</span>, 'stamp');
     } catch (err) {
       showToast(err?.message || 'Could not save prediction. Please try again.', 'error');
     }
@@ -541,7 +541,7 @@ export default function App() {
     if (!activeLeague) return;
     const stamp = () => {
       const label=patch.status==='hit'?'CALLED IT':patch.status==='missed'?'AGED BADLY':patch.loneWolf?'LONE WOLF +1':''
-      if(label)showToast(<span className="ink-mark">{label}</span>)
+      if(label)showToast(<span className="ink-mark">{label}</span>, 'stamp')
     }
     if (isFirebaseConfigured) {
       await updateFirestorePrediction(activeLeague.id, predictionId, patch);
@@ -608,7 +608,7 @@ export default function App() {
       if (hasVoted) {
         showToast('Removed your veto vote.');
       } else if (willBeVetoed && !wasVetoed) {
-        showToast(<span className="ink-mark">TOO OBVIOUS · Credits refunded</span>);
+        showToast(<span className="ink-mark">TOO OBVIOUS · Credits refunded</span>, 'stamp');
       } else {
         showToast('Voted to veto as too obvious.');
       }
@@ -1657,11 +1657,15 @@ export default function App() {
         <div
           role="status"
           aria-live="polite"
-          className={`toast-pill fixed bottom-[max(5.25rem,calc(env(safe-area-inset-bottom)+4.75rem))] left-1/2 -translate-x-1/2 z-50 w-max max-w-[calc(100vw-2rem)] text-center px-4 py-2.5 rounded-full text-xs sm:text-sm font-bold shadow-2xl border backdrop-blur-md ${
-            toast.tone === 'error'
-              ? 'bg-rose-950/95 border-rose-500/50 text-rose-100'
-              : 'bg-[#12121d]/95 border-[#c8ff00]/50 text-white'
-          }`}
+          className={
+            toast.tone === 'stamp'
+              ? 'stamp-toast pointer-events-none fixed bottom-[max(5.25rem,calc(env(safe-area-inset-bottom)+4.75rem))] left-1/2 -translate-x-1/2 z-50 w-max max-w-[calc(100vw-2rem)] text-center'
+              : `toast-pill fixed bottom-[max(5.25rem,calc(env(safe-area-inset-bottom)+4.75rem))] left-1/2 -translate-x-1/2 z-50 w-max max-w-[calc(100vw-2rem)] text-center px-4 py-2.5 rounded-full text-xs sm:text-sm font-bold shadow-2xl border backdrop-blur-md ${
+                  toast.tone === 'error'
+                    ? 'bg-rose-950/95 border-rose-500/50 text-rose-100'
+                    : 'bg-[#12121d]/95 border-[#c8ff00]/50 text-white'
+                }`
+          }
         >
           {toast.message}
         </div>

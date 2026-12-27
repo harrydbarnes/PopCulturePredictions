@@ -424,6 +424,7 @@ dialog.modern-dialog::backdrop {
   padding:4px 8px;transform:rotate(-3deg);font:800 12px var(--font-mono);
   color:#c8ff00;background:#10101a;letter-spacing:.04em;
 }
+.stamp-toast .ink-mark {box-shadow:0 12px 28px rgba(0,0,0,.55)}
 .till-stage .ink-mark {background:#ff4877;color:#09090f}
 @keyframes receipt-feed {from{clip-path:inset(0 0 100%);translate:0 -18px}to{clip-path:inset(0);translate:0 0}}
 @keyframes ink-land {from{opacity:0;scale:1.45;rotate:-7deg}to{opacity:1;scale:1;rotate:0deg}}
