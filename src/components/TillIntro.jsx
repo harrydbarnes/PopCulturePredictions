@@ -7,9 +7,7 @@ import {
   PlusCircle,
   Sparkles,
   X,
-  CheckCircle2,
   Receipt,
-  Clock,
 } from 'lucide-react';
 import { attachDialogFallbacks, closeTopLayerDialog } from '../lib/modernUi';
 import { CONFIDENCE_TIERS, MAX_SLIP_CREDITS } from '../lib/scoring';
@@ -24,25 +22,22 @@ const VETO_PLAYERS = [
 
 const TIER_STYLES = {
   safe: {
-    border: 'border-white/20',
+    border: 'border-white/15',
     active: 'bg-[#c8ff00]/15 border-[#c8ff00] ring-1 ring-[#c8ff00]/40',
     badge: 'text-[#c8ff00]',
     bar: 'from-[#c8ff00] to-[#a3e635]',
-    picks: 'Up to 12 picks',
   },
   bold: {
-    border: 'border-[#c8ff00]/40',
+    border: 'border-[#c8ff00]/35',
     active: 'bg-amber-400/15 border-amber-300 ring-1 ring-amber-300/40',
     badge: 'text-amber-300',
     bar: 'from-[#c8ff00] to-amber-400',
-    picks: 'Up to 6 picks',
   },
   wildcard: {
-    border: 'border-[#ff3b6b]/45',
+    border: 'border-[#ff3b6b]/40',
     active: 'bg-[#ff3b6b]/20 border-[#ff3b6b] ring-1 ring-[#ff3b6b]/40',
     badge: 'text-[#ff7096]',
     bar: 'from-amber-400 to-[#ff3b6b]',
-    picks: 'Up to 4 picks',
   },
 };
 
@@ -234,26 +229,26 @@ export default function TillIntro({
     cb?.();
   };
 
-  const slideLabels = ['Welcome', 'Credit budget', 'Fair play rules', 'Get started'];
+  const slideLabels = ['Welcome', 'Credits', 'Vetoes', 'Ready'];
 
   return (
     <dialog
       ref={dialogRef}
       {...{ closedby: 'any' }}
-      className="modern-dialog max-h-[92dvh] overflow-y-auto overscroll-contain max-w-[min(94vw,28rem)]"
+      className="modern-dialog max-h-[92dvh] overflow-y-auto overscroll-contain max-w-[min(92vw,26rem)]"
       aria-labelledby={titleId}
     >
       <div
         className="relative bg-gradient-to-b from-[#16162a] via-[#12121d] to-[#0e0e18] p-5 sm:p-6"
         role="region"
         aria-roledescription="carousel"
-        aria-label="How PopCulture 2027 works (Option A preview)"
+        aria-label="How PopCulture 2027 works"
       >
         <h2 id={titleId} className="sr-only">
           How PopCulture 2027 works
         </h2>
 
-        {/* Story Progress Markers + Preview badge + Skip */}
+        {/* Story Progress Markers + Skip */}
         <div className="flex items-center gap-3 mb-5">
           <nav className="flex-1 flex items-center gap-1.5" aria-label="Choose a slide">
             {slideLabels.map((label, idx) => {
@@ -282,10 +277,6 @@ export default function TillIntro({
             })}
           </nav>
 
-          <span className="hidden min-[380px]:inline-flex items-center px-2 py-0.5 rounded-full bg-white/5 border border-white/10 text-[10px] font-mono-receipt uppercase tracking-wider text-slate-400">
-            Preview
-          </span>
-
           <button
             type="button"
             onClick={() => dismissWith()}
@@ -305,19 +296,19 @@ export default function TillIntro({
           aria-label="Intro slides"
           className="onboarding-track no-scrollbar -mx-1 px-1 outline-none"
         >
-          {/* Slide 1: Welcome / Acid Lime Receipt + ON RECORD stamp */}
+          {/* Slide 1: Welcome */}
           <div
             role="group"
             aria-roledescription="slide"
             aria-label="1 of 4"
             className="onboarding-slide px-1 flex flex-col items-center text-center"
           >
-            <div className="min-h-[208px] w-full flex items-center justify-center mb-4 relative">
+            <div className="h-44 w-full flex items-center justify-center mb-5 relative">
               <div
-                className="w-44 h-44 rounded-full bg-[#c8ff00]/12 blur-2xl absolute"
+                className="w-40 h-40 rounded-full bg-[#c8ff00]/12 blur-2xl absolute"
                 aria-hidden="true"
               />
-              <div className="ob-receipt-float relative w-48">
+              <div className="ob-receipt-float relative w-44">
                 <div className="feed-in rounded-2xl bg-[#c8ff00] text-[#09090f] p-3.5 shadow-[0_18px_40px_rgba(200,255,0,0.2)] text-left font-mono-receipt">
                   <div className="flex items-center justify-between text-[9px] font-bold uppercase tracking-widest opacity-80 border-b border-dashed border-black/25 pb-1.5 mb-2">
                     <span>2027 SLIP</span>
@@ -348,52 +339,32 @@ export default function TillIntro({
               </div>
             </div>
 
-            {welcomeLeagueName ? (
+            {welcomeLeagueName && (
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#c8ff00]/15 border border-[#c8ff00]/35 text-[11px] font-mono-receipt font-bold text-[#c8ff00] mb-2">
                 <Sparkles size={12} /> Joined {welcomeLeagueName}
               </span>
-            ) : (
-              <span className="inline-flex items-center gap-1.5 text-[11px] font-mono-receipt uppercase tracking-widest text-[#c8ff00] mb-2">
-                <picture>
-                  <source srcSet={`${import.meta.env.BASE_URL}icon-27-sm.webp`} type="image/webp" />
-                  <img
-                    src={`${import.meta.env.BASE_URL}icon-27-sm.webp`}
-                    alt=""
-                    width="18"
-                    height="18"
-                    className="rounded-md"
-                  />
-                </picture>
-                PopCulture 2027
-              </span>
             )}
-            <h3 className="font-display text-2xl font-extrabold text-white leading-tight">
+            <h3 className="font-display text-xl sm:text-2xl font-extrabold text-white leading-tight">
               {welcomeLeagueName ? `You're in!` : 'Predict. Compete. Keep the receipt.'}
             </h3>
-            <p className="text-sm text-slate-300 mt-2 max-w-xs leading-relaxed">
-              Call 2027&apos;s biggest moments, lock in before{' '}
-              <span className="font-bold text-white whitespace-nowrap">1 Jan</span>, and settle the
-              group chat debate once and for all.
+            <p className="text-sm text-slate-300 mt-2 max-w-[270px] leading-relaxed">
+              Call 2027&apos;s biggest moments before{' '}
+              <span className="font-bold text-white whitespace-nowrap">1 Jan</span> and settle the
+              group chat.
             </p>
           </div>
 
-          {/* Slide 2: Interactive 12-Credit Budget */}
+          {/* Slide 2: 12-Credit Budget */}
           <div
             role="group"
             aria-roledescription="slide"
             aria-label="2 of 4"
             className="onboarding-slide px-1 flex flex-col items-center text-center"
           >
-            <div className="min-h-[208px] w-full flex flex-col justify-center gap-3 px-1 mb-4">
-              <div className="inline-flex self-center items-center gap-1.5 px-3 py-1 rounded-full bg-white/[0.06] border border-white/10 text-[11px] text-slate-200 font-semibold">
-                <span aria-hidden="true">🎸</span> Oasis release a new album
-              </div>
-
+            <div className="h-44 w-full flex flex-col justify-center gap-3 px-1 mb-5">
               <div className="p-3.5 rounded-2xl bg-black/45 border border-white/10 text-left">
                 <div className="flex items-center justify-between text-[11px] font-mono-receipt mb-2">
-                  <span className="uppercase tracking-wider text-slate-400">
-                    {selectedStyle.picks}
-                  </span>
+                  <span className="uppercase tracking-wider text-slate-400">Slip Budget</span>
                   <span
                     className={`font-bold tabular-nums ${selectedStyle.badge}`}
                     aria-live="polite"
@@ -407,11 +378,6 @@ export default function TillIntro({
                     style={{ transform: `scaleX(${spentScale})` }}
                   />
                 </div>
-                <p className="mt-2 text-[10px] font-mono-receipt text-slate-400">
-                  Costs {selectedTier.cost}cr · Pays{' '}
-                  <span className="text-white font-bold">+{selectedTier.points} {selectedTier.points === 1 ? 'pt' : 'pts'}</span>{' '}
-                  if right · 0 if wrong
-                </p>
               </div>
 
               <div className="grid grid-cols-3 gap-2" role="group" aria-label="Try a confidence tier">
@@ -444,27 +410,23 @@ export default function TillIntro({
               </div>
             </div>
 
-            <span className="text-[11px] font-mono-receipt uppercase tracking-widest text-[#c8ff00] mb-2">
-              Risk vs Reward
-            </span>
-            <h3 className="font-display text-2xl font-extrabold text-white leading-tight">
-              Spend your 12 credits
+            <h3 className="font-display text-xl sm:text-2xl font-extrabold text-white leading-tight">
+              Spend 12 credits
             </h3>
-            <p className="text-sm text-slate-300 mt-2 max-w-xs leading-relaxed">
-              Tap a tier to try it. Higher confidence pays more if it lands, and a miss scores zero.
-              Play it safe for more calls, or go big for fewer.
+            <p className="text-sm text-slate-300 mt-2 max-w-[270px] leading-relaxed">
+              Tap a tier to try it. Bigger risks pay more if right, zero if wrong.
             </p>
           </div>
 
-          {/* Slide 3: Automated 3-Avatar Veto + Lone Wolf + Bond Duplicate Example */}
+          {/* Slide 3: Vetoes & Lone Wolf */}
           <div
             role="group"
             aria-roledescription="slide"
             aria-label="3 of 4"
             className="onboarding-slide px-1 flex flex-col items-center text-center"
           >
-            <div className="min-h-[208px] w-full flex flex-col items-center justify-center gap-2.5 px-1 mb-4">
-              <div className="relative w-full max-w-[290px] p-3 rounded-2xl bg-black/45 border border-white/10 text-left">
+            <div className="h-44 w-full flex flex-col items-center justify-center gap-3 px-1 mb-5">
+              <div className="relative w-full max-w-[275px] p-3.5 rounded-2xl bg-black/45 border border-white/10 text-left">
                 <div className="flex items-center justify-between gap-2 mb-3">
                   <span className="text-xs font-semibold text-slate-100 truncate">
                     &ldquo;A film wins an Oscar&rdquo;
@@ -488,7 +450,7 @@ export default function TillIntro({
                     return (
                       <div
                         key={player.name}
-                        className="flex flex-col items-center gap-1 min-w-[60px]"
+                        className="flex flex-col items-center gap-1 min-w-[58px]"
                       >
                         <div className="relative">
                           <span
@@ -539,83 +501,55 @@ export default function TillIntro({
                 </span>
               </div>
 
-              <div className="flex flex-wrap items-center justify-center gap-2">
-                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-400/40 text-amber-200 text-[11px] font-bold">
-                  <Flame size={12} className="text-amber-300" /> Lone Wolf +1 pt
-                </span>
-                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/35 text-emerald-200 text-[11px] font-bold">
-                  <CheckCircle2 size={12} className="text-emerald-300" /> Honour system
-                </span>
-              </div>
-
-              <p className="text-[10px] font-mono-receipt text-slate-300 bg-white/[0.04] border border-white/10 rounded-full px-3 py-1 whitespace-nowrap">
-                &ldquo;New Bond&rdquo; vs &ldquo;Bond in June&rdquo; = no bonus
-              </p>
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-400/40 text-amber-200 text-[11px] font-bold">
+                <Flame size={12} className="text-amber-300" /> Lone Wolf +1 pt for unique hits
+              </span>
             </div>
 
-            <span className="text-[11px] font-mono-receipt uppercase tracking-widest text-[#ff3b6b] mb-2">
-              Fair Play Rules
-            </span>
-            <h3 className="font-display text-2xl font-extrabold text-white leading-tight">
+            <h3 className="font-display text-xl sm:text-2xl font-extrabold text-white leading-tight">
               Keep it bold
             </h3>
-            <p className="text-sm text-slate-300 mt-2 max-w-xs leading-relaxed">
+            <p className="text-sm text-slate-300 mt-2 max-w-[270px] leading-relaxed">
               Mates can veto obvious shouts until{' '}
-              <span className="font-bold text-white whitespace-nowrap">5 Jan</span> (free 5-day
-              replacement after <span className="whitespace-nowrap">1 Jan</span>). A completely
-              unique hit earns{' '}
-              <span className="font-bold text-amber-300 whitespace-nowrap">+1 pt</span>. Similar
-              calls don’t count, and the host has the final say.
+              <span className="font-bold text-white whitespace-nowrap">5 Jan</span>. Unique hits
+              earn <span className="font-bold text-amber-300 whitespace-nowrap">+1 pt</span>.
             </p>
           </div>
 
-          {/* Slide 4: Ready to Play / Action */}
+          {/* Slide 4: Ready to Play */}
           <div
             role="group"
             aria-roledescription="slide"
             aria-label="4 of 4"
             className="onboarding-slide px-1 flex flex-col items-center text-center"
           >
-            <div className="min-h-[208px] w-full flex flex-col items-center justify-center mb-4">
-              <div className="w-20 h-20 rounded-3xl bg-gradient-to-br from-[#c8ff00]/25 via-[#ff3b6b]/20 to-[#38bdf8]/25 border border-white/15 flex items-center justify-center shadow-xl mb-3">
+            <div className="h-44 w-full flex flex-col items-center justify-center gap-3 mb-5">
+              <div className="w-20 h-20 rounded-3xl bg-gradient-to-br from-[#c8ff00]/25 via-[#ff3b6b]/20 to-[#38bdf8]/25 border border-white/15 flex items-center justify-center shadow-xl">
                 <Receipt size={34} className="text-[#c8ff00]" />
               </div>
-              <div className="flex flex-wrap items-center justify-center gap-1.5 text-[11px] font-mono-receipt text-slate-300">
+              <div className="flex items-center justify-center gap-1.5 text-[11px] font-mono-receipt text-slate-300">
                 <span className="px-2.5 py-1 rounded-full bg-white/5 border border-white/10">
-                  1. Add picks
+                  1. Pick
                 </span>
                 <span className="px-2.5 py-1 rounded-full bg-white/5 border border-white/10">
-                  2. Share receipt
+                  2. Share
                 </span>
                 <span className="px-2.5 py-1 rounded-full bg-white/5 border border-white/10">
-                  3. Track all year
+                  3. Track
                 </span>
               </div>
-              <div className="mt-3 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/[0.04] border border-white/10 text-[11px] font-mono-receipt text-slate-300">
-                <Clock size={12} className={absPenalty ? 'text-amber-300' : 'text-emerald-300'} />
-                {absPenalty ? (
-                  <span>
-                    Late lock-in:{' '}
-                    <span className="text-amber-300 font-bold whitespace-nowrap">
-                      −{absPenalty} {absPenalty === 1 ? 'pt' : 'pts'}
-                    </span>{' '}
-                    per player
-                  </span>
-                ) : (
-                  <span className="text-emerald-300">No late penalty in this league</span>
-                )}
-              </div>
+              {absPenalty > 0 && (
+                <span className="text-[11px] font-mono-receipt text-amber-300">
+                  Late lock-in: −{absPenalty} {absPenalty === 1 ? 'pt' : 'pts'}
+                </span>
+              )}
             </div>
 
-            <span className="text-[11px] font-mono-receipt uppercase tracking-widest text-[#c8ff00] mb-2">
-              {hasLeague ? 'All set' : 'Your move'}
-            </span>
-            <h3 className="font-display text-2xl font-extrabold text-white leading-tight">
+            <h3 className="font-display text-xl sm:text-2xl font-extrabold text-white leading-tight">
               {hasLeague ? 'Time to drop your calls' : 'Ready to play?'}
             </h3>
-            <p className="text-sm text-slate-300 mt-2 max-w-xs leading-relaxed">
-              No more digging through the group chat. Come back anytime to check every pick and
-              track the table as 2027 unfolds.
+            <p className="text-sm text-slate-300 mt-2 max-w-[270px] leading-relaxed">
+              No more digging through the group chat. Check picks and scores all year.
             </p>
 
             <div className="w-full mt-5 space-y-2">
@@ -662,7 +596,7 @@ export default function TillIntro({
           {announcement}
         </p>
 
-        {/* Bottom Prev / Next Controls (Next hides on final slide where CTAs live) */}
+        {/* Bottom Prev / Next Controls */}
         <div className="mt-5 pt-4 border-t border-white/10 flex items-center justify-between gap-3">
           <button
             type="button"
