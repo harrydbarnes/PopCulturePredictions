@@ -8,7 +8,7 @@ import {
   formatPossessive,
   getCategoryById,
   getPredictionPoints,
-  getUsedCredits,
+  getUsedCredits, getPotentialPoints,
   isAttenboroughDeathPick,
   isPredictionVetoed,
   timestampToMs,
@@ -66,6 +66,7 @@ export default function PredictionBuilder({
   const deleteResetRef = useRef(null);
 
   const myPredictions = predictions.filter((p) => p.uid === currentUser.uid);
+  const potential=myPredictions.reduce((sum,p)=>sum+getPotentialPoints(p,memberCount),0);
   const selectedCategory = getCategoryById(categoryId);
   const usedCredits = getUsedCredits(predictions, currentUser.uid, memberCount);
   const remainingCredits = Math.max(0, MAX_SLIP_CREDITS - usedCredits);
@@ -112,9 +113,9 @@ export default function PredictionBuilder({
 
     const budgetObserver = new IntersectionObserver(
       ([entry]) => {
-        setBudgetOutOfView(!entry.isIntersecting && entry.boundingClientRect.top < 24);
+        setBudgetOutOfView(!entry.isIntersecting && entry.boundingClientRect.top < 88);
       },
-      { threshold: 0 }
+      { threshold: 0, rootMargin: "-88px 0px 0px" }
     );
 
     const composerObserver = new IntersectionObserver(
@@ -277,10 +278,11 @@ export default function PredictionBuilder({
           </div>
         )}
 
+        {remainingCredits===0&&<span className="ink-mark mb-3">12 / 12 · Slip full!</span>}
         {/* Credits Budget Bar */}
         <div ref={budgetCardRef} className="mb-5 p-3.5 rounded-xl bg-black/35 border border-white/10">
           <div className="flex items-center justify-between gap-2 text-xs font-mono-receipt mb-2">
-            <span className="uppercase tracking-wider text-slate-400">Slip Budget</span>
+            <span className="uppercase tracking-wider text-slate-400">{potential} pts possible</span>
             <span
               key={`${tier}-${remainingCredits}-${isLocked}`}
               className={`budget-number-pop tabular-nums font-bold ${
@@ -318,7 +320,7 @@ export default function PredictionBuilder({
             {!canAddPick
               ? 'Slips are locked for 2027.'
               : remainingCredits === 0
-              ? 'Slip full! Delete a pick to free up credits.'
+              ? 'That’s your lot. Make it count! Delete a pick to free up credits.'
               : hitsZero
               ? `${selectedTier.label} (−${selectedTierCost}cr) uses your last ${selectedTierCost === 1 ? 'credit' : 'credits'} of ${MAX_SLIP_CREDITS}.`
               : `${MAX_SLIP_CREDITS} credits to fill your slip. Play it safe for more picks, or go big for fewer.`}
@@ -481,10 +483,10 @@ export default function PredictionBuilder({
           <div className="flex items-center justify-between gap-2 text-[11px] sm:text-xs font-mono-receipt mb-1.5">
             <span className="text-slate-300 font-semibold truncate">
               {remainingCredits === 0 ? (
-                'Slip full'
+                'Full · '+potential+' pts possible'
               ) : (
                 <>
-                  {selectedTier.label} <span className="text-slate-400">· −{selectedTierCost}cr</span>
+                  {potential} pts possible
                 </>
               )}
             </span>
@@ -566,7 +568,7 @@ export default function PredictionBuilder({
               onClick={onOpenReceipt}
               className="px-4 py-2 rounded-full bg-[#ff3b6b] hover:bg-[#ff527d] text-white font-bold text-sm transition-colors shadow-lg shadow-[#ff3b6b]/20"
             >
-              Preview Receipt Card
+              Print receipt
             </button>
           </div>
         </div>
@@ -773,7 +775,7 @@ export default function PredictionBuilder({
                               )}
                               {pred.loneWolf && (
                                 <span className="whitespace-nowrap inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-300">
-                                  <Flame size={12} /> LONE WOLF +2
+                                  <Flame size={12} /> LONE WOLF +1
                                 </span>
                               )}
                             </>

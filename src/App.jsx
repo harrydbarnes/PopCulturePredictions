@@ -13,6 +13,8 @@ import {
   Lock,
   Unlock,
 } from 'lucide-react';
+import {CatchUp} from './components/Highlights'
+const TillIntro = lazy(() => import('./components/TillIntro'))
 import PredictionBuilder from './components/PredictionBuilder';
 import ModernDialog from './components/ModernDialog';
 import { isFirebaseConfigured } from './lib/firebase';
@@ -180,6 +182,8 @@ export default function App() {
   });
   const [onboardingWelcomeLeague, setOnboardingWelcomeLeague] = useState('');
   const [joinPreview, setJoinPreview] = useState({ status: 'idle', league: null });
+  const [preview,setPreview] = useState(false)
+  const [readyLeague,setReadyLeague] = useState(null)
   const [profileOpen, setProfileOpen] = useState(false);
   const [restoreOpen, setRestoreOpen] = useState(false);
   const [receiptMember, setReceiptMember] = useState(null);
@@ -254,7 +258,9 @@ export default function App() {
 
   useEffect(() => {
     if (!isFirebaseConfigured || !fbActiveLeagueId) return undefined;
-    return subscribeLeagueDetails(fbActiveLeagueId, setFbMembers, setFbPredictions);
+    setReadyLeague(null)
+    let gotMembers=false, gotPicks=false
+    return subscribeLeagueDetails(fbActiveLeagueId, list=>{setFbMembers(list);gotMembers=true;if(gotPicks)setReadyLeague(fbActiveLeagueId)}, list=>{setFbPredictions(list);gotPicks=true;if(gotMembers)setReadyLeague(fbActiveLeagueId)});
   }, [fbActiveLeagueId]);
 
   // Keep Recovery Code synced in Firestore only when profile or league membership actually changes
@@ -449,7 +455,7 @@ export default function App() {
         if (isBefore2027Lock() && !myMemberRecord?.lockedInEarly) {
           updateFirestoreMember(targetLeagueId, currentUser.uid, { lockedInEarly: true }).catch(() => {});
         }
-        showToast('Added to your 2027 receipt!');
+        showToast(<span className="ink-mark">{{safe:'SAFE',bold:'BOLD',wildcard:'BIG PUNT'}[tier]} · Added to receipt</span>);
         return;
       }
 
@@ -483,7 +489,7 @@ export default function App() {
           [activeLeague.id]: [newPred, ...(prev.predictionsByLeague[activeLeague.id] || [])],
         },
       }));
-      showToast('Added to your 2027 receipt!');
+      showToast(<span className="ink-mark">{{safe:'SAFE',bold:'BOLD',wildcard:'BIG PUNT'}[tier]} · Added to receipt</span>);
     } catch (err) {
       showToast(err?.message || 'Could not save prediction. Please try again.', 'error');
     }
@@ -491,11 +497,17 @@ export default function App() {
 
   const handleUpdatePrediction = async (predictionId, patch) => {
     if (!activeLeague) return;
+    const stamp = () => {
+      const label=patch.status==='hit'?'CALLED IT':patch.status==='missed'?'AGED BADLY':patch.loneWolf?'LONE WOLF +1':''
+      if(label)showToast(<span className="ink-mark">{label}</span>)
+    }
     if (isFirebaseConfigured) {
       await updateFirestorePrediction(activeLeague.id, predictionId, patch);
+      stamp();
       return;
     }
 
+    stamp()
     setLocalState((prev) => ({
       ...prev,
       predictionsByLeague: {
@@ -554,7 +566,7 @@ export default function App() {
       if (hasVoted) {
         showToast('Removed your veto vote.');
       } else if (willBeVetoed && !wasVetoed) {
-        showToast('Pick vetoed! Credits refunded (5-day window to replace after 1 Jan).');
+        showToast(<span className="ink-mark">TOO OBVIOUS · Credits refunded</span>);
       } else {
         showToast('Voted to veto as too obvious.');
       }
@@ -1165,6 +1177,7 @@ export default function App() {
           </div>
         )}
 
+        {activeLeague && (!isFirebaseConfigured || readyLeague===activeLeague.id) && <CatchUp key={activeLeague.id+currentUser.uid} leagueId={activeLeague.id} uid={currentUser.uid} members={members} predictions={predictions} penalty={latePenaltyValue}/>}
         <div id="view-heading" tabIndex={-1} className="outline-none">
           {activeTab === 'picks' && (
             <PredictionBuilder
@@ -1246,6 +1259,7 @@ export default function App() {
                   league={activeLeague}
                   memberCount={members.length}
                   latePenaltyValue={latePenaltyValue}
+                  members={members}
                   isOwnCard
                   canSaveTheme
                   onSaveTheme={handleSaveReceiptTheme}
@@ -1484,6 +1498,7 @@ export default function App() {
         >
           How it works · Replay quick intro
         </button>
+        <button className="w-full py-3 rounded-xl text-sm font-bold text-[#c8ff00] bg-white/5" onClick={()=>{setProfileOpen(false);setPreview(true)}}>Preview · How to play with the till</button>
       </ModernDialog>
 
       {/* Restore Account Dialog */}
@@ -1537,6 +1552,7 @@ export default function App() {
           >
             <ReceiptShareCard
               member={receiptMember}
+              members={members}
               predictions={predictions}
               league={activeLeague}
               memberCount={members.length}
@@ -1572,6 +1588,10 @@ export default function App() {
         </Suspense>
       )}
 
+      {preview && <Suspense fallback={null}><TillIntro penalty={latePenaltyValue} hasLeague={!!activeLeague} close={()=>setPreview(false)}
+        create={()=>{setPreview(false);setDialogError('');setCreateLeagueOpen(true)}}
+        join={()=>{setPreview(false);setDialogError('');setJoinLeagueOpen(true)}}
+        play={()=>{setPreview(false);switchTab('picks')}}/></Suspense>}
       {/* Toast Notification */}
       {toast && (
         <div

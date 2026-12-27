@@ -1,3 +1,4 @@
+import {Awards} from './Highlights'
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Trophy,
@@ -248,6 +249,7 @@ export default function LeagueBoard({
 
   const toggleLoneWolf = (pred) => {
     if (pred.status !== 'hit') return;
+    if (!pred.loneWolf && !window.confirm('Completely unique hit? If anyone predicted the same outcome, even with different wording or extra details, it does not qualify. Claim +1?')) return;
     guardSelfScore(pred, { loneWolf: !pred.loneWolf });
   };
 
@@ -393,12 +395,12 @@ export default function LeagueBoard({
               </button>
             </div>
             <p className="text-xs font-mono-receipt text-slate-400 mt-1">
-              Lone Wolf +2 · Late {latePenaltyValue === 0 ? '0' : `−${Math.abs(latePenaltyValue)}`}
+              Lone Wolf +1 · Late {latePenaltyValue === 0 ? '0' : `−${Math.abs(latePenaltyValue)}`}
             </p>
             {rulesOpen && (
               <div className="mt-3 p-3.5 rounded-xl bg-black/40 border border-white/15 space-y-2 text-xs text-slate-300 leading-relaxed">
                 <p>
-                  <span className="font-bold text-amber-300">Lone Wolf (+2 pts):</span> Bonus when your pick hits and nobody else in the league made the same call.
+                  <span className="font-bold text-amber-300">Lone Wolf (+1 pt):</span> Only for a completely unique hit. Similar calls about the same outcome, even with extra details, do not qualify. The host decides disputes.
                 </p>
                 <p>
                   <span className="font-bold text-rose-300">Too Obvious veto:</span> A majority of other players can veto an unscored pick up to 5 Jan 2027 (0 pts, credits refunded). After 1 Jan, you get a 5-day grace window to replace it free.
@@ -482,6 +484,7 @@ export default function LeagueBoard({
               );
             })}
           </ol>
+          <Awards members={members} predictions={predictions} penalty={latePenaltyValue}/>
         </section>
 
         {/* League Predictions Feed */}
@@ -687,7 +690,7 @@ export default function LeagueBoard({
                                     : 'bg-white/5 text-amber-300 border border-amber-400/30 hover:bg-amber-400/15'
                                 }`}
                               >
-                                <Flame size={13} /> Lone Wolf +2
+                                <Flame size={13} /> Lone Wolf +1
                               </button>
                             )}
                           </>
@@ -918,7 +921,7 @@ export default function LeagueBoard({
       >
         <div className="space-y-4">
           <p className="text-sm text-slate-300 leading-relaxed">
-            You can mark your own picks as <span className="font-bold text-white">Hit</span>, <span className="font-bold text-white">Missed</span>, or <span className="font-bold text-amber-300">Lone Wolf</span> — and your league host can override any outcome if it gets a bit cheeky.
+            You can mark your own picks as <span className="font-bold text-white">Hit</span>, <span className="font-bold text-white">Missed</span>, or <span className="font-bold text-amber-300">Lone Wolf (+1 for a completely unique hit)</span>, and your league host can override any outcome if it gets a bit cheeky.
           </p>
           <div className="flex items-center gap-2.5">
             <button

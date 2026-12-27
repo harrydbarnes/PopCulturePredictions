@@ -1,3 +1,5 @@
+import Printer from './Printer'
+import {Review} from './Highlights'
 import React, { useEffect, useRef, useState } from 'react';
 import { Download, Loader2, Share2, Sparkles } from 'lucide-react';
 import {
@@ -61,6 +63,7 @@ export default function ReceiptShareCard({
   member,
   predictions,
   league,
+  members = [],
   memberCount = 1,
   latePenaltyValue = BONUS_POINTS.LATE_PENALTY,
   isOwnCard = false,
@@ -70,6 +73,8 @@ export default function ReceiptShareCard({
   const [themeId, setThemeId] = useState(member?.receiptTheme || 'wrapped');
   const [downloading, setDownloading] = useState(false);
   const [sharing, setSharing] = useState(false);
+  const [review,setReview]=useState(Date.now()>=Date.UTC(2027,11,1))
+  const [detached,setDetached]=useState(false)
   const receiptRef = useRef(null);
 
   useEffect(() => {
@@ -146,7 +151,8 @@ export default function ReceiptShareCard({
   };
 
   return (
-    <div id="receipt-share-controls" className="scroll-mt-3 flex flex-col items-center gap-3.5">
+    <div id="receipt-share-controls" className="scroll-mt-32 flex flex-col items-center gap-3.5">
+      {isOwnCard&&!isEmpty&&<button aria-pressed={review} className="text-sm text-[#c8ff00] py-2" onClick={()=>setReview(!review)}>{review?'Show standard receipt':'View 2027 year in review'}</button>}
       {/* Theme Switcher + Export */}
       <div className="w-full max-w-[390px] flex flex-col gap-2.5">
         <div className="grid grid-cols-2 gap-2">
@@ -167,7 +173,7 @@ export default function ReceiptShareCard({
           ))}
         </div>
 
-        <div className="flex items-center justify-center gap-2.5">
+        <div key={String(detached)} className={`flex items-center justify-center gap-2.5 ${detached?"budget-number-pop":""}`}>
           {canNativeShare && (
             <button
               type="button"
@@ -198,7 +204,7 @@ export default function ReceiptShareCard({
         )}
       </div>
 
-      {/* Printable Receipt */}
+      <Printer empty={isEmpty} onTear={()=>setDetached(true)}>
       <div
         ref={receiptRef}
         className="w-full max-w-[390px] select-none drop-shadow-[0_24px_48px_rgba(0,0,0,0.6)]"
@@ -241,6 +247,7 @@ export default function ReceiptShareCard({
             </div>
           </div>
 
+          {isOwnCard && review && <Review members={members} predictions={predictions} penalty={latePenaltyValue} uid={member.uid}/>}
           {/* Meta line */}
           <div
             className="font-mono-receipt text-[11px] flex justify-between pb-3 mb-3 border-b border-dashed"
@@ -328,6 +335,7 @@ export default function ReceiptShareCard({
 
         <div className="receipt-zig-bottom" />
       </div>
+      </Printer>
     </div>
   );
 }

@@ -351,7 +351,7 @@ export default function OnboardingStoryModal({
 
               <div className="flex items-center gap-2">
                 <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-amber-500/15 border border-amber-400/40 text-amber-200 text-xs font-bold">
-                  <Flame size={13} className="text-amber-300" /> Lone Wolf +2 pts
+                  <Flame size={13} className="text-amber-300" /> Lone Wolf +1 pt
                 </span>
                 <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-emerald-500/15 border border-emerald-400/35 text-emerald-200 text-xs font-bold">
                   <CheckCircle2 size={13} className="text-emerald-300" /> Honour system
@@ -366,7 +366,7 @@ export default function OnboardingStoryModal({
               Keep it bold
             </h3>
             <p className="text-sm text-slate-300 mt-2 max-w-xs leading-relaxed">
-              Mates can veto obvious shouts until <span className="font-bold text-white whitespace-nowrap">5 Jan</span> (free 5-day replacement after <span className="whitespace-nowrap">1 Jan</span>). Nail a pick nobody else called for <span className="font-bold text-amber-300 whitespace-nowrap">+2 pts</span>.
+              Mates can veto obvious shouts until <span className="font-bold text-white whitespace-nowrap">5 Jan</span> (free 5-day replacement after <span className="whitespace-nowrap">1 Jan</span>). A completely unique hit earns <span className="font-bold text-amber-300 whitespace-nowrap">+1 pt</span>. Similar calls don’t count.
             </p>
           </div>
 

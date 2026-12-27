@@ -44,7 +44,7 @@ export const CONFIDENCE_TIERS = {
 
 export const BONUS_POINTS = {
   LATE_PENALTY: -1,
-  LONE_WOLF: 2,
+  LONE_WOLF: 1,
 };
 
 export const REACTION_TYPES = [

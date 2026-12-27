@@ -383,3 +383,37 @@ dialog.modern-dialog::backdrop {
     transform: scaleX(0.75);
   }
 }
+
+
+.till-stage {
+  display:grid;place-items:center;position:relative;overflow:hidden;
+  min-height:220px;background:radial-gradient(ellipse at top,#37394a,#09090f);
+  border-radius:18px;padding:12px;
+}
+.till-paper {
+  width:min(94%,255px);padding:16px 14px 24px;background:#fffced;color:#16151a;
+  font-size:13px;box-shadow:0 -8px 0 4px #050508;transform:rotate(-3deg);
+  border-bottom:4px dotted #222;
+}
+.till-paper hr {border:0;border-top:1px dashed;margin:8px 0}
+.till-code {height:22px;margin-top:10px;background:repeating-linear-gradient(90deg,#111 0 2px,transparent 2px 4px,#111 4px 8px,transparent 8px 10px,#111 10px 11px,transparent 11px 15px)}
+.ink-mark {
+  display:inline-block;border:2px solid currentColor;border-radius:6px;
+  padding:4px 8px;transform:rotate(-3deg);font:800 12px var(--font-mono);
+  color:#c8ff00;background:#10101a;letter-spacing:.04em;
+}
+.till-stage .ink-mark {background:#ff4877;color:#09090f}
+@keyframes receipt-feed {from{clip-path:inset(0 0 100%);translate:0 -18px}to{clip-path:inset(0);translate:0 0}}
+@keyframes ink-land {from{opacity:0;scale:1.45;rotate:-7deg}to{opacity:1;scale:1;rotate:0deg}}
+@media(prefers-reduced-motion:no-preference){
+  .feed-in,.till-paper {animation:receipt-feed .58s steps(20) backwards}
+  .ink-mark {animation:ink-land .2s ease-out backwards}
+  .till-paper ~ .ink-mark {animation-delay:.56s}
+}
+@media print {
+  body:has(.receipt-sheet) *:not(:has(.receipt-sheet),.receipt-sheet,.receipt-sheet *) {display:none!important}
+  body:has(.receipt-sheet),body *:has(.receipt-sheet) {display:block!important; background:white!important; margin:0!important; padding:0!important;overflow:visible!important;max-height:none!important;max-width:none!important}
+  .receipt-sheet,.receipt-sheet * {animation:none!important; print-color-adjust:exact; -webkit-print-color-adjust:exact;filter:none!important}
+  .receipt-sheet {max-width:105mm;margin:auto}
+  .receipt-sheet li {break-inside:avoid}
+}
