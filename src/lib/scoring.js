@@ -72,7 +72,7 @@ export function get2027Countdown(now = new Date()) {
 
 export function isVetoWindowOpen(prediction = null, now = new Date()) {
   if (now >= VETO_WINDOW_END_2027) return false;
-  if (prediction && prediction.status && prediction.status !== 'pending') return false;
+  if (prediction && prediction.vetoedAt) return false;
   return true;
 }
 
@@ -153,21 +153,30 @@ export function isPredictionVetoed(prediction, memberCount = 1) {
 }
 
 export function getVetoGraceInfo(predictions, uid, memberCount = 1, nowMs = Date.now()) {
-  let latestEndMs = 0;
-  for (const p of predictions) {
-    if (p.uid !== uid || !isPredictionVetoed(p, memberCount)) continue;
-    const vetoedMs = timestampToMs(p.vetoedAt) || timestampToMs(p.updatedAt);
-    if (!vetoedMs) continue;
-    const endMs = vetoedMs + VETO_GRACE_MS;
-    if (endMs > latestEndMs) {
-      latestEndMs = endMs;
+  // Debit the oldest live refund first. Pre-lock spending also consumes refunds.
+  const events = []
+  for (const p of predictions.filter(p=>p.uid===uid)) {
+    const cost = CONFIDENCE_TIERS[p.tier]?.cost || 1
+    events.push({at:timestampToMs(p.createdAt), cost})
+    if (isPredictionVetoed(p,memberCount) && p.vetoedAt)
+      events.push({at:timestampToMs(p.vetoedAt), refund:cost,id:p.id})
+  }
+  let queue=[]
+  for(const e of events.sort((a,b)=>a.at-b.at || (b.refund||0)-(a.refund||0))){
+    if(e.at>nowMs) continue
+    queue=queue.filter(q=>q.end>e.at && q.left)
+    if(e.refund) queue.push({end:e.at+VETO_GRACE_MS,left:e.refund,id:e.id,total:e.refund})
+    else for(const q of queue){
+      const spend=Math.min(e.cost,q.left)
+      q.left-=spend
+      e.cost-=spend
     }
   }
-  const active = latestEndMs > nowMs;
-  const remainingMs = active ? latestEndMs - nowMs : 0;
-  const days = Math.floor(remainingMs / (1000 * 60 * 60 * 24));
-  const hours = Math.floor((remainingMs % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
-  return { active, endsAtMs: latestEndMs, days, hours };
+  queue=queue.filter(q=>q.left && q.end>nowMs)
+  const allowanceCredits=Math.max(0,Math.min(MAX_SLIP_CREDITS-getUsedCredits(predictions,uid,memberCount),queue.reduce((n,q)=>n+q.left,0)))
+  const endsAtMs=queue[0]?.end||0
+  const remainingMs=Math.max(0,endsAtMs-nowMs)
+  return {refunds:queue.flatMap(q=>Array.from({length:q.left},(_,i)=>({id:q.id,slot:q.total-q.left+i}))),active:allowanceCredits>0,allowanceCredits,endsAtMs,days:Math.floor(remainingMs/86400000),hours:Math.floor(remainingMs/3600000)%24}
 }
 
 export function getUsedCredits(predictions, uid, memberCount = 1) {
@@ -263,4 +272,21 @@ export function generateRecoveryCode() {
     return out;
   };
   return `POP-${rand(4)}-${rand(4)}`;
+}
+
+export function matchesStatus(p,status,count){
+ return status==='all'||(isPredictionVetoed(p,count)?'vetoed':p.status)===status
+}
+export function lateEntrant(member, nowMs = Date.now()) {
+  const joined = timestampToMs(member?.joinedAt);
+  return !member?.lockedInEarly && joined >= LOCK_DATE_2027.getTime() &&
+    joined <= nowMs && nowMs <= joined + 48 * 60 * 60 * 1000;
+}
+export function copyable(list,uid,count){
+ let left=MAX_SLIP_CREDITS
+ return list.filter(p=>{
+   if(p.uid!==uid||isPredictionVetoed(p,count)||!CONFIDENCE_TIERS[p.tier]||CONFIDENCE_TIERS[p.tier].cost>left)return false
+   left-=CONFIDENCE_TIERS[p.tier].cost
+   return true
+ }).map(({text,category,emoji,tier})=>({text,category,emoji,tier}))
 }

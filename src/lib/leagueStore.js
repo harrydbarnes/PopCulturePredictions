@@ -1,4 +1,5 @@
 import {
+  runTransaction, writeBatch,
   collection,
   doc,
   addDoc,
@@ -15,7 +16,7 @@ import {
   serverTimestamp,
 } from 'firebase/firestore';
 import { db, ensureSignedIn, isFirebaseConfigured } from './firebase';
-import { generateLeagueCode, generateRecoveryCode, isBefore2027Lock } from './scoring';
+import { getVetoThreshold, generateLeagueCode, generateRecoveryCode, isBefore2027Lock } from './scoring';
 
 const LOCAL_STORAGE_KEY = 'popculture_2027_state_v1';
 
@@ -192,26 +193,27 @@ export async function initFirebaseUser(fallbackName = 'Player') {
   };
 }
 
-export function subscribeUserLeagues(uid, callback) {
+export function subscribeUserLeagues(uid, callback,onError) {
   if (!isFirebaseConfigured || !db || !uid) return () => {};
   const q = query(collection(db, 'leagues'), where('memberUids', 'array-contains', uid));
-  return onSnapshot(q, (snap) => {
+  return onSnapshot(q, {includeMetadataChanges:true}, (snap) => {
+    if(snap.metadata.hasPendingWrites)return;
     const leagues = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
     callback(leagues);
-  });
+  },onError);
 }
 
-export function subscribeLeagueDetails(leagueId, onMembers, onPredictions) {
+export function subscribeLeagueDetails(leagueId, onMembers, onPredictions,onError) {
   if (!isFirebaseConfigured || !db || !leagueId) return () => {};
   const unsubMembers = onSnapshot(collection(db, 'leagues', leagueId, 'members'), (snap) => {
     onMembers(snap.docs.map((d) => ({ uid: d.id, ...d.data() })));
-  });
+  },onError);
   const unsubPreds = onSnapshot(collection(db, 'leagues', leagueId, 'predictions'), (snap) => {
     const list = snap.docs
       .map((d) => ({ id: d.id, ...d.data() }))
       .sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
     onPredictions(list);
-  });
+  },onError);
   return () => {
     unsubMembers();
     unsubPreds();
@@ -316,8 +318,13 @@ export async function deleteFirestoreLeague(leagueId) {
   await deleteDoc(doc(db, 'leagues', leagueId));
 }
 
-export async function addFirestorePrediction(leagueId, prediction) {
-  return addDoc(collection(db, 'leagues', leagueId, 'predictions'), {
+export async function addFirestorePrediction(leagueId, prediction, refunds=[]) {
+  const batch=writeBatch(db)
+  const ref=doc(collection(db,'leagues',leagueId,'predictions'))
+  const tokens=refunds.map(({id,slot})=>id+'_'+slot)
+  refunds.forEach(({id,slot},i)=>batch.set(doc(db,'leagues',leagueId,'refundUses',tokens[i]),{source:id,slot,pick:ref.id}))
+  batch.set(ref, {
+    ...(tokens.length?{refunds:tokens}:{}),
     ...prediction,
     status: 'pending',
     loneWolf: false,
@@ -326,6 +333,9 @@ export async function addFirestorePrediction(leagueId, prediction) {
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });
+  if(isBefore2027Lock())batch.update(doc(db,'leagues',leagueId,'members',prediction.uid),{lockedInEarly:true})
+  await batch.commit()
+  return ref
 }
 
 export async function updateFirestorePrediction(leagueId, predictionId, patch) {
@@ -339,19 +349,20 @@ export async function toggleFirestorePredictionVeto(
   leagueId,
   predictionId,
   uid,
-  hasVoted,
-  { wasVetoed = false, willBeVetoed = false } = {}
+  hasVoted
 ) {
-  const payload = {
-    vetoUids: hasVoted ? arrayRemove(uid) : arrayUnion(uid),
-    updatedAt: serverTimestamp(),
-  };
-  if (willBeVetoed && !wasVetoed) {
-    payload.vetoedAt = serverTimestamp();
-  } else if (!willBeVetoed && wasVetoed) {
-    payload.vetoedAt = null;
-  }
-  return updateDoc(doc(db, 'leagues', leagueId, 'predictions', predictionId), payload);
+  const ref=doc(db,'leagues',leagueId,'predictions',predictionId)
+  return runTransaction(db,async tx=>{
+    const league=(await tx.get(doc(db,'leagues',leagueId))).data()
+    const p=(await tx.get(ref)).data()
+    const votes=p.vetoUids||[]
+    const threshold=getVetoThreshold(league.memberUids.length)
+    if(p.vetoedAt || votes.length>=threshold || votes.includes(uid)!==hasVoted)
+      throw new Error('Vote changed. Check the current result.')
+    const final=!hasVoted && votes.length+1>=threshold
+    tx.update(ref,{vetoUids:hasVoted?arrayRemove(uid):arrayUnion(uid),updatedAt:serverTimestamp(),...(final?{vetoedAt:serverTimestamp()}:{})})
+    return final
+  })
 }
 
 export async function toggleFirestorePredictionReaction(leagueId, predictionId, reactionKey, uid, hasReacted) {
@@ -472,26 +483,25 @@ export async function restoreFromRecoveryCode({ code, currentUser }) {
     // Step 2: Migrate each league membership, host ownership, and predictions
     for (const leagueId of leagueIds) {
       const leagueRef = doc(db, 'leagues', leagueId);
-      const leagueSnap = await getDoc(leagueRef);
-      if (!leagueSnap.exists()) continue;
-
-      const league = leagueSnap.data();
-      const wasHost = league.createdBy === oldUid;
-
-      if (wasHost) {
-        await updateDoc(leagueRef, {
-          createdBy: currentUser.uid,
-          memberUids: arrayUnion(currentUser.uid),
-        });
-      } else if (!(league.memberUids || []).includes(currentUser.uid)) {
-        await updateDoc(leagueRef, {
-          memberUids: arrayUnion(currentUser.uid),
-        });
-      }
-
+      const league=await runTransaction(db,async tx=>{
+        const snap=await tx.get(leagueRef)
+        if(!snap.exists())return null
+        const data=snap.data()
+        if(data.memberUids.includes(oldUid)){
+          tx.update(leagueRef,{
+            memberUids:[...new Set([...data.memberUids.filter(id=>id!==oldUid),currentUser.uid])],
+            ...(data.createdBy===oldUid?{createdBy:currentUser.uid}:{})
+          })
+        }else if(!data.memberUids.includes(currentUser.uid))return null
+        return data
+      })
+      if(!league)continue
+      const wasHost=[oldUid,currentUser.uid].includes(league.createdBy)
+      const newMemberRef=doc(db,'leagues',leagueId,'members',currentUser.uid)
+      const existing=await getDoc(newMemberRef)
       const oldMemberRef = doc(db, 'leagues', leagueId, 'members', oldUid);
       const oldMemberSnap = await getDoc(oldMemberRef);
-      const oldMember = oldMemberSnap.exists() ? oldMemberSnap.data() : null;
+      const oldMember = oldMemberSnap.exists() ? oldMemberSnap.data() : existing.data();
 
       await setDoc(
         doc(db, 'leagues', leagueId, 'members', currentUser.uid),
@@ -500,7 +510,7 @@ export async function restoreFromRecoveryCode({ code, currentUser }) {
           displayName: oldMember?.displayName || restoredName,
           avatarEmoji: oldMember?.avatarEmoji || restoredEmoji,
           role: wasHost ? 'host' : 'member',
-          joinedAt: serverTimestamp(),
+          ...(existing.exists()?{}:{joinedAt:oldMember?.joinedAt||serverTimestamp()}),
           lockedInEarly: oldMember?.lockedInEarly ?? isBefore2027Lock(),
           receiptTheme: oldMember?.receiptTheme || 'wrapped',
         },
@@ -551,4 +561,13 @@ export async function restoreFromRecoveryCode({ code, currentUser }) {
     recoveryCode: normalized,
     restoredLeagues,
   };
+}
+
+export async function copyIntoLeague(id,user,picks){
+ if(!picks.length)return
+ const batch=writeBatch(db)
+ for(const pick of picks)batch.set(doc(collection(db,'leagues',id,'predictions')),{
+ ...pick,uid:user.uid,authorName:user.displayName,status:'pending',loneWolf:false,vetoUids:[],vetoedAt:null,createdAt:serverTimestamp(),updatedAt:serverTimestamp()})
+ if(isBefore2027Lock())batch.update(doc(db,'leagues',id,'members',user.uid),{lockedInEarly:true})
+ await batch.commit()
 }

@@ -55,9 +55,9 @@ export default function Printer({ children, empty, onTear }) {
   return (
     <div className="w-full max-w-[390px]">
       {!empty && (
-        <div className="flex flex-wrap items-center justify-center gap-3 text-xs mb-3">
+        <details className="text-center text-sm mb-2"><summary className="cursor-pointer">More</summary><div className="flex flex-wrap items-center justify-center gap-3 text-xs mb-3">
           <button type="button" className="bg-white/10 py-3 px-4 rounded-full font-bold" onClick={print}>
-            Print receipt
+            Replay printing
           </button>
           <label htmlFor={soundId} className="inline-flex min-h-[44px] items-center gap-1.5 px-1 cursor-pointer">
             <input id={soundId} type="checkbox" checked={sound} onChange={(e) => toggle(e.target.checked)} />
@@ -66,7 +66,7 @@ export default function Printer({ children, empty, onTear }) {
           <button type="button" className="py-3 underline" onClick={() => window.print()}>
             Print / PDF
           </button>
-        </div>
+        </div></details>
       )}
       {!empty && (
         <button

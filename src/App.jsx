@@ -13,6 +13,8 @@ import {
   Lock,
   Unlock,
 } from 'lucide-react';
+import {copyIntoLeague} from './lib/leagueStore'
+import {copyable,lateEntrant,CONFIDENCE_TIERS,getUsedCredits} from './lib/scoring'
 import {CatchUp} from './components/Highlights'
 import PredictionBuilder from './components/PredictionBuilder';
 import ModernDialog from './components/ModernDialog';
@@ -94,10 +96,30 @@ const AVATAR_LABELS = {
 const TAB_TITLES = {
   picks: 'My Picks | PopCulture 2027',
   league: 'Leagues | PopCulture 2027',
-  receipt: 'Share Card | PopCulture 2027',
+  receipt: 'Receipt | PopCulture 2027',
 };
 
+function inviteCode(){
+ return new URLSearchParams(window.location.search).get('join') || sessionStorage.getItem('pc27:pending_join_code') || ''
+}
+function clearInvite(){
+ sessionStorage.removeItem('pc27:pending_join_code')
+ const url=new URL(location.href)
+ url.searchParams.delete('join')
+ history.replaceState(history.state,'',url)
+}
 export default function App() {
+ const [leaguesReady,setLeaguesReady]=useState(!isFirebaseConfigured)
+ const [loadError,setLoadError]=useState(false)
+ const [failedImports, setFailedImports] = useState({})
+ const [busy,setBusy]=useState(false)
+ const [copy,setCopy]=useState(true)
+ const [avatar,setAvatar]=useState('')
+ const [hosting,setHosting]=useState(null)
+ const [editCode,setEditCode]=useState(false)
+ const [clock,tick]=useState(Date.now)
+ useEffect(()=>{const timer=setInterval(()=>tick(Date.now()),30000);return ()=>clearInterval(timer)},[])
+
   const [activeTab, setActiveTab] = useState('picks');
   useEffect(() => {
     document.title = TAB_TITLES[activeTab] || 'PopCulture 2027';
@@ -248,13 +270,13 @@ export default function App() {
   // Dialogs & Toast
   const [createLeagueOpen, setCreateLeagueOpen] = useState(false);
   const [joinLeagueOpen, setJoinLeagueOpen] = useState(() =>
-    Boolean(new URLSearchParams(window.location.search).get('join'))
+    Boolean(inviteCode())
   );
   const pendingInviteRef = useRef(
-    Boolean(new URLSearchParams(window.location.search).get('join'))
+    Boolean(inviteCode())
   );
   const [onboardingOpen, setOnboardingOpen] = useState(() => {
-    if (new URLSearchParams(window.location.search).get('join')) return false;
+    if (inviteCode()) return false;
     try {
       return localStorage.getItem(ONBOARDING_SEEN_KEY) !== '1';
     } catch {
@@ -300,8 +322,9 @@ export default function App() {
     return saved && saved !== 'Player' ? saved : '';
   });
   const [joinCode, setJoinCode] = useState(
-    () => new URLSearchParams(window.location.search).get('join')?.toUpperCase() || ''
+    () => inviteCode()?.toUpperCase() || ''
   );
+  useEffect(()=>{if(!joinLeagueOpen&&!createLeagueOpen){setCopy(true);setEditCode(false)}},[joinLeagueOpen,createLeagueOpen])
   const [restoreCodeInput, setRestoreCodeInput] = useState('');
   const [restoring, setRestoring] = useState(false);
   const [dialogError, setDialogError] = useState('');
@@ -320,8 +343,8 @@ export default function App() {
     if (!isFirebaseConfigured) return undefined;
     let active = true;
     initFirebaseUser('Player').then((u) => {
-      if (active && u) setFbUser(u);
-    });
+      if (active && u) setFbUser(u); else if(active)setLoadError(true);
+    }).catch(e=>{console.warn(e.message);setLoadError(true)});
     return () => {
       active = false;
     };
@@ -330,24 +353,24 @@ export default function App() {
   useEffect(() => {
     if (!isFirebaseConfigured || !fbUser?.uid) return undefined;
     return subscribeUserLeagues(fbUser.uid, (leagues) => {
-      setFbLeagues(leagues);
+      setLeaguesReady(true);setFbLeagues(leagues);
       setFbActiveLeagueId((prev) => {
         if (prev && leagues.some((l) => l.id === prev)) return prev;
-        return leagues[0]?.id || null;
+        return leagues.find(l=>l.id===localStorage.getItem('pc27:last:'+fbUser.uid))?.id || leagues[0]?.id || null;
       });
-    });
+    },e=>{console.warn(e.message);setLoadError(true)});
   }, [fbUser?.uid]);
 
   useEffect(() => {
     if (!isFirebaseConfigured || !fbActiveLeagueId) return undefined;
-    setReadyLeague(null)
+    setFbMembers([]);setFbPredictions([]);setReadyLeague(null)
     let gotMembers=false, gotPicks=false
-    return subscribeLeagueDetails(fbActiveLeagueId, list=>{setFbMembers(list);gotMembers=true;if(gotPicks)setReadyLeague(fbActiveLeagueId)}, list=>{setFbPredictions(list);gotPicks=true;if(gotMembers)setReadyLeague(fbActiveLeagueId)});
+    return subscribeLeagueDetails(fbActiveLeagueId, list=>{setFbMembers(list);gotMembers=true;if(gotPicks)setReadyLeague(fbActiveLeagueId)}, list=>{setFbPredictions(list);gotPicks=true;if(gotMembers)setReadyLeague(fbActiveLeagueId)},e=>{console.warn(e.message);setLoadError(true)});
   }, [fbActiveLeagueId]);
 
   // Keep Recovery Code synced in Firestore only when profile or league membership actually changes
   useEffect(() => {
-    if (!isFirebaseConfigured || !fbUser?.uid || fbUser.uid === 'loading') return undefined;
+    if (!isFirebaseConfigured || !leaguesReady || !fbUser?.uid || fbUser.uid === 'loading') return undefined;
     const sortedLeagueIds = Array.from(new Set(fbLeagues.map((l) => l.id).filter(Boolean))).sort();
     const syncKey = `${fbUser.uid}|${fbUser.displayName || ''}|${fbUser.avatarEmoji || ''}|${sortedLeagueIds.join(',')}`;
     if (syncKey === lastRecoverySyncKeyRef.current) return undefined;
@@ -369,21 +392,19 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [fbUser, fbLeagues]);
+  }, [fbUser, fbLeagues,leaguesReady]);
 
-  // Clean ?join=CODE from URL after initial read
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    if (params.has('join')) {
-      params.delete('join');
-      const nextUrl = `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ''}`;
-      window.history.replaceState({}, '', nextUrl);
+  useEffect(()=>{
+    if(joinLeagueOpen && pendingInviteRef.current && joinCode)sessionStorage.setItem('pc27:pending_join_code',joinCode)
+    if(joinPreview.status==='not-found' && joinCode.length>=6 && pendingInviteRef.current){
+      pendingInviteRef.current=false
+      clearInvite()
     }
-  }, []);
+  },[joinLeagueOpen,joinCode,joinPreview.status])
 
   // If a returning member opens an invite link for a league they're already in, take them straight to it
   useEffect(() => {
-    if (!joinLeagueOpen) return;
+    if (!joinLeagueOpen || busy) return;
     const clean = joinCode.trim().toUpperCase();
     if (clean.length < 4) return;
     const myLeagues = isFirebaseConfigured ? fbLeagues : localState.leagues;
@@ -394,11 +415,12 @@ export default function App() {
     } else {
       setLocalState((prev) => ({ ...prev, activeLeagueId: alreadyIn.id }));
     }
-    pendingInviteRef.current = false;
+    clearInvite(); pendingInviteRef.current = false;
     setJoinLeagueOpen(false);
     setJoinCode('');
+    setActiveTab('league');
     showToast(`Welcome back to ${alreadyIn.name}!`);
-  }, [joinLeagueOpen, joinCode, fbLeagues, localState.leagues, showToast]);
+  }, [joinLeagueOpen, joinCode, fbLeagues, localState.leagues, showToast,busy]);
 
   // Look up league details when Join dialog is open so invite links feel personal
   useEffect(() => {
@@ -462,15 +484,66 @@ export default function App() {
     [leagues, activeLeagueId]
   );
 
+  const stagingKey='pc27:staging_picks_v1:'+currentUser.uid
+  const [stage,setStage]=useState(null)
+  const ready=leaguesReady && (!isFirebaseConfigured|| (!!fbUser && (!activeLeague || readyLeague===activeLeague.id)))
+  useEffect(()=>{if(ready && activeLeague)localStorage.setItem('pc27:last:'+currentUser.uid,activeLeague.id)},[ready,currentUser.uid,activeLeague])
   const members = useMemo(() => {
-    if (isFirebaseConfigured) return fbMembers;
+    if (isFirebaseConfigured) return ready ? fbMembers : [];
     return localState.membersByLeague[activeLeague?.id] || [];
-  }, [fbMembers, localState.membersByLeague, activeLeague?.id]);
+  }, [fbMembers, localState.membersByLeague, activeLeague?.id,ready]);
 
   const predictions = useMemo(() => {
-    if (isFirebaseConfigured) return fbPredictions;
+    if (isFirebaseConfigured && !activeLeague?.id) {
+      if(stage?.key===stagingKey)return stage.list
+      try {return JSON.parse(localStorage.getItem(stagingKey)||'[]')}catch{return []}
+    }
+    if (isFirebaseConfigured) return ready ? fbPredictions : [];
     return localState.predictionsByLeague[activeLeague?.id] || [];
-  }, [fbPredictions, localState.predictionsByLeague, activeLeague?.id]);
+  }, [fbPredictions, localState.predictionsByLeague, activeLeague?.id,stagingKey,stage,ready]);
+  const saveStage=list=>{localStorage.setItem(stagingKey,JSON.stringify(list));setStage({key:stagingKey,list})}
+  const source=copyable(predictions,currentUser.uid,members.length)
+  const copyChoice=!!source.length && ready && isFirebaseConfigured && <label className="block text-sm"><input type="checkbox" checked={copy} onChange={e=>setCopy(e.target.checked)}/> Copy my {source.length} predictions from {activeLeague?.name||'this device'}<span className="block text-xs text-slate-300">{copy?'Independent copies. Scores and votes start fresh.':'Start fresh in this league.'}</span></label>
+  // The active league changes after joining. Retry the original selection, never the destination's picks.
+  const importFailed = failedImports[activeLeague?.id]?.uid === currentUser.uid && !!activeLeague;
+  async function importPicks(id, user) {
+    const previous = failedImports[id];
+    const job = previous?.uid === user.uid ? previous : {
+      uid: user.uid, picks: copy ? source : [], staged: !activeLeague,
+    };
+    if (!job.picks.length) return true;
+    try {
+      await copyIntoLeague(id, user, job.picks);
+    } catch {
+      setFailedImports(old => ({ ...old, [id]: job }));
+      return false;
+    }
+    // Storage cleanup must never cause a second successful Firestore import.
+    if (job.staged) {
+      try { saveStage([]); }
+      catch { setStage({ key: stagingKey, list: [] }); }
+    }
+    setFailedImports(old => {
+      const next = { ...old };
+      delete next[id];
+      return next;
+    });
+    setHosting(old => old?.id === id ? { ...old, failed: false } : old);
+    return true;
+  }
+
+  async function retryImport() {
+    if (!importFailed || busy || !ready) return;
+    setBusy(true);
+    try { await importPicks(activeLeague.id, currentUser); }
+    finally { setBusy(false); }
+  }
+  const retryButton = (
+    <button type="button" disabled={busy || !ready || !importFailed} onClick={retryImport}
+      className="mt-2 block rounded-xl bg-[#c8ff00] px-4 py-3 text-black font-bold disabled:opacity-50">
+      Retry copying picks
+    </button>
+  );
 
   const myMemberRecord = useMemo(
     () =>
@@ -486,10 +559,14 @@ export default function App() {
 
   const latePenaltyValue = getLeagueLatePenalty(activeLeague);
   const isEffectivelyLocked = countdown.locked && !activeLeague?.unlocked;
-  const vetoGrace = useMemo(
-    () => getVetoGraceInfo(predictions, currentUser.uid, members.length),
-    [predictions, currentUser.uid, members.length]
-  );
+  const vetoGrace=getVetoGraceInfo(predictions,currentUser.uid,members.length,Math.max(clock,Date.now()))
+  const late=isEffectivelyLocked && lateEntrant(myMemberRecord)
+  const routed=useRef(false)
+  useEffect(()=>{
+    if(!ready||routed.current||joinLeagueOpen||!activeLeague)return
+    routed.current=true
+    if(isEffectivelyLocked&&!vetoGrace.active&&!late)setActiveTab('league')
+  },[ready,activeLeague,joinLeagueOpen,isEffectivelyLocked,vetoGrace.active,late])
 
   const handleDismissRecoveryNudge = useCallback(() => {
     setRecoveryNudgeDismissed(true);
@@ -523,9 +600,9 @@ export default function App() {
             return;
           }
           const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
-          const rawTop = window.scrollY + target.getBoundingClientRect().top - 12;
+          const rawTop = window.scrollY + target.getBoundingClientRect().top - headerHeight - 12;
           const finalY = Math.max(0, Math.min(rawTop, maxScroll));
-          setHeaderHidden(finalY > headerHeight);
+          setHeaderHidden(false);
           window.scrollTo({ top: finalY, behavior: 'smooth' });
         });
       }, 60);
@@ -543,16 +620,19 @@ export default function App() {
   const handleAddPrediction = async ({ text, category, emoji, tier }) => {
     try {
       if (isFirebaseConfigured) {
-        let targetLeagueId = activeLeague?.id;
-        if (!targetLeagueId) {
-          const created = await createFirestoreLeague({
-            name: `${currentUser.displayName}'s 2027 League`,
-            user: currentUser,
-          });
-          targetLeagueId = created.id;
-          setFbActiveLeagueId(created.id);
-          showToast(`Created your 2027 league (${created.code})!`);
+        if(!ready||currentUser.uid==='loading') return false
+        const cost=CONFIDENCE_TIERS[tier].cost
+        if(cost>12-getUsedCredits(predictions,currentUser.uid,members.length))return false
+        if(!activeLeague){
+          saveStage([{text,category,emoji,tier,uid:currentUser.uid,id:crypto.randomUUID(),status:'pending',createdAt:Date.now()},...predictions])
+          showToast('Saved on this device. Join a league to submit.')
+          return true
         }
+        const restricted=!isBefore2027Lock()&&!activeLeague.unlocked&&!lateEntrant(myMemberRecord)
+        const grace=getVetoGraceInfo(predictions,currentUser.uid,members.length)
+        if(restricted&&cost>grace.allowanceCredits)throw Error('Replacement allowance expired.')
+        const targetLeagueId=activeLeague.id
+        const refunds=restricted?grace.refunds.slice(0,cost):[]
         await addFirestorePrediction(targetLeagueId, {
           uid: currentUser.uid,
           authorName: currentUser.displayName,
@@ -560,12 +640,10 @@ export default function App() {
           category,
           emoji,
           tier,
-        });
-        if (isBefore2027Lock() && !myMemberRecord?.lockedInEarly) {
-          updateFirestoreMember(targetLeagueId, currentUser.uid, { lockedInEarly: true }).catch(() => {});
-        }
+        },refunds);
+
         showToast(<span className="ink-mark">{{safe:'SAFE',bold:'BOLD',wildcard:'BIG PUNT'}[tier]} · Added to receipt</span>, 'stamp');
-        return;
+        return true;
       }
 
       if (!activeLeague) return;
@@ -599,19 +677,20 @@ export default function App() {
         },
       }));
       showToast(<span className="ink-mark">{{safe:'SAFE',bold:'BOLD',wildcard:'BIG PUNT'}[tier]} · Added to receipt</span>, 'stamp');
+    return true;
     } catch (err) {
-      showToast(err?.message || 'Could not save prediction. Please try again.', 'error');
+      showToast(err?.message || 'Could not save prediction. Please try again.', 'error');return false;
     }
   };
 
   const handleUpdatePrediction = async (predictionId, patch) => {
-    if (!activeLeague) return;
+    if (!activeLeague){saveStage(predictions.map(p=>p.id===predictionId?{...p,...patch}:p));return true}
     const stamp = () => {
       const label=patch.status==='hit'?'CALLED IT':patch.status==='missed'?'AGED BADLY':patch.loneWolf?'LONE WOLF +1':''
       if(label)showToast(<span className="ink-mark">{label}</span>, 'stamp')
     }
     if (isFirebaseConfigured) {
-      await updateFirestorePrediction(activeLeague.id, predictionId, patch);
+      try{await updateFirestorePrediction(activeLeague.id, predictionId, patch)}catch{showToast('Save failed. Please retry.','error');return false}
       stamp();
       return;
     }
@@ -631,28 +710,29 @@ export default function App() {
   const handleToggleVeto = async (prediction) => {
     if (!activeLeague || !prediction || prediction.uid === currentUser.uid) return;
     if (!isVetoWindowOpen(prediction)) {
-      showToast('Veto voting is closed for this pick (closes after 5 Jan 2027 or once scored).', 'error');
+      showToast('Veto voting is closed for this pick (closes after 5 Jan 2027 UTC).', 'error');
       return;
     }
     const existing = Array.isArray(prediction.vetoUids) ? prediction.vetoUids : [];
     const hasVoted = existing.includes(currentUser.uid);
     const threshold = getVetoThreshold(members.length);
     const wasVetoed = Boolean(prediction.vetoedAt) || existing.length >= threshold;
+    if(wasVetoed)return;
     const nextVetoUids = hasVoted
       ? existing.filter((uid) => uid !== currentUser.uid)
       : [...existing, currentUser.uid];
-    const willBeVetoed = hasVoted
+    let willBeVetoed = hasVoted
       ? nextVetoUids.length >= threshold
       : wasVetoed || nextVetoUids.length >= threshold;
 
     try {
       if (isFirebaseConfigured) {
-        await toggleFirestorePredictionVeto(
+        willBeVetoed=await toggleFirestorePredictionVeto(
           activeLeague.id,
           prediction.id,
           currentUser.uid,
           hasVoted,
-          { wasVetoed, willBeVetoed }
+
         );
       } else {
         setLocalState((prev) => ({
@@ -817,7 +897,7 @@ export default function App() {
   };
 
   const handleDeletePrediction = async (predictionId) => {
-    if (!activeLeague) return;
+    if (!activeLeague){saveStage(predictions.filter(p=>p.id!==predictionId));return}
     if (isFirebaseConfigured) {
       await deleteFirestorePrediction(activeLeague.id, predictionId);
       return;
@@ -835,7 +915,7 @@ export default function App() {
   };
 
   const handleClearPredictions = async () => {
-    if (!activeLeague || isEffectivelyLocked) return;
+    if(!activeLeague){saveStage([]);return} if(isEffectivelyLocked)return;
     const mine = predictions.filter((p) => p.uid === currentUser.uid);
     if (mine.length === 0) return;
 
@@ -904,10 +984,14 @@ export default function App() {
     setDialogError('');
 
     try {
+      if(busy||!ready)return
+      setBusy(true)
       const user = await resolveUserWithDisplayName(leagueDisplayName);
       if (isFirebaseConfigured) {
         const created = await createFirestoreLeague({ name, user });
         setFbActiveLeagueId(created.id);
+        const ok=await importPicks(created.id,user)
+        setHosting({...created,name,failed:ok===false})
       } else {
         const id = `league-${Date.now()}`;
         const code = generateLeagueCode();
@@ -944,10 +1028,10 @@ export default function App() {
       }
       setNewLeagueName('');
       setCreateLeagueOpen(false);
-      showToast('League created! Share the invite link with friends.');
+      if(!isFirebaseConfigured)showToast('League created! Share the invite link with friends.');
     } catch (err) {
       setDialogError(err.message || 'Could not create league.');
-    }
+    }finally{setBusy(false)}
   };
 
   const handleJoinLeague = async (e) => {
@@ -957,10 +1041,14 @@ export default function App() {
     setDialogError('');
 
     try {
+      if(busy||!ready)return
+      setBusy(true)
       const user = await resolveUserWithDisplayName(leagueDisplayName);
       let joinedLeagueName = '';
       if (isFirebaseConfigured) {
+        if(avatar){user.avatarEmoji=avatar;localStorage.setItem('popculture_2027_avatar_emoji',avatar);setFbUser({...user})}
         const joined = await joinFirestoreLeagueByCode({ code, user });
+        if (!leagues.some(l => l.id === joined.id)) await importPicks(joined.id, user)
         setFbActiveLeagueId(joined.id);
         joinedLeagueName = joined.name || '';
       } else {
@@ -972,7 +1060,7 @@ export default function App() {
         setLocalState((prev) => ({ ...prev, activeLeagueId: match.id }));
         joinedLeagueName = match.name || '';
       }
-      pendingInviteRef.current = false;
+      clearInvite(); pendingInviteRef.current = false;
       setJoinCode('');
       setJoinLeagueOpen(false);
       showToast(
@@ -991,20 +1079,20 @@ export default function App() {
       }
     } catch (err) {
       setDialogError(err.message || 'Could not join league.');
-    }
+    }finally{setBusy(false)}
   };
 
   const handleJoinDialogClose = useCallback(() => {
     setJoinLeagueOpen(false);
-    if (pendingInviteRef.current && joinCode.trim()) {
-      pendingInviteRef.current = false;
+    if (pendingInviteRef.current) {
+      clearInvite(); pendingInviteRef.current = false;
       showToast(
         countdown.locked
           ? "No rush. Tap your invite link again whenever you're ready."
           : 'No rush. Tap your invite link again to join before 1 Jan.'
       );
     }
-  }, [joinCode, countdown.locked, showToast]);
+  }, [countdown.locked, showToast]);
 
   const handleCopyRecoveryCode = async () => {
     if (!recoveryCode) return;
@@ -1133,7 +1221,7 @@ export default function App() {
                   width="40"
                   height="40"
                   decoding="async"
-                  fetchPriority="high"
+                  fetchpriority="high"
                   className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl object-cover border border-white/10 shadow-md"
                 />
               </picture>
@@ -1218,7 +1306,7 @@ export default function App() {
               }`}
             >
               <Receipt size={15} className="shrink-0" />
-              Share Card
+              Receipt
             </button>
           </nav>
         </div>
@@ -1226,7 +1314,7 @@ export default function App() {
 
       {/* Main Content */}
       <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 pt-5 pb-24 sm:pt-7 sm:pb-12">
-        {/* 2027 Lock Countdown Bar (hidden on Share Card so receipt starts higher on screen) */}
+        {/* 2027 Lock Countdown Bar (hidden on Receipt so receipt starts higher on screen) */}
         {activeTab !== 'receipt' && (
           <div
             className={`mb-5 px-3.5 py-2 rounded-2xl border flex items-center justify-between gap-2 text-[11px] sm:text-xs font-mono-receipt ${
@@ -1249,7 +1337,7 @@ export default function App() {
                 {countdown.locked && activeLeague?.unlocked ? (
                   'Unlocked by host — slips open'
                 ) : isEffectivelyLocked ? (
-                  vetoGrace.active
+                  late ? 'Late entry open · '+latePenaltyValue+' pts overall' : vetoGrace.active
                     ? `Slips locked · ${vetoGrace.days}d ${vetoGrace.hours}h veto grace`
                     : isVetoWindowOpen()
                     ? '2027 slips locked · veto open until 5 Jan'
@@ -1269,7 +1357,7 @@ export default function App() {
           </div>
         )}
 
-        {isFirebaseConfigured && !activeLeague && (
+        {ready && isFirebaseConfigured && !activeLeague && (
           <div className="mb-6 squircle bg-gradient-to-r from-[#161627] via-[#1f1633] to-[#121a2a] border border-[#c8ff00]/30 p-5 flex flex-wrap items-center justify-between gap-4">
             <div>
               <p className="text-xs font-mono-receipt uppercase tracking-widest text-[#c8ff00]">
@@ -1279,7 +1367,7 @@ export default function App() {
                 Predict. Compete. Keep the receipt.
               </p>
               <p className="text-xs sm:text-sm text-slate-300 mt-1">
-                Start a league with friends, join with an invite code, or drop your first pick below.
+                Join or create a league. Until then, picks are saved only on this device.
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -1318,14 +1406,18 @@ export default function App() {
         )}
 
         {activeLeague && (!isFirebaseConfigured || readyLeague===activeLeague.id) && <CatchUp key={activeLeague.id+currentUser.uid} leagueId={activeLeague.id} uid={currentUser.uid} members={members} predictions={predictions} penalty={latePenaltyValue}/>}
-        <div key={activeTab} id="view-heading" tabIndex={-1} className="outline-none tab-panel-enter">
+        {importFailed && !hosting && <div role="alert" className="mb-4 p-4 rounded-xl bg-amber-400/10">
+          Your league is ready, but copying failed. Original picks are unchanged.{retryButton}
+        </div>}
+        {!ready?<p role="status" className="p-6 bg-white/5 rounded-xl">{loadError?'Could not connect. Refresh to retry.':'Loading your leagues…'}</p>:
+        <div key={activeTab+':'+activeLeague?.id} id="view-heading" tabIndex={-1} className="outline-none tab-panel-enter">
           {activeTab === 'picks' && (
-            <PredictionBuilder
+            <PredictionBuilder isHost={activeLeague?.createdBy === currentUser.uid} key={currentUser.uid+activeLeague?.id} leagueId={activeLeague?.id} late={late} penalty={latePenaltyValue}
               predictions={predictions}
               currentUser={currentUser}
               memberCount={members.length}
               leagueName={activeLeague?.name || ''}
-              isLocked={isEffectivelyLocked}
+              isLocked={isEffectivelyLocked && !!activeLeague}
               vetoGrace={vetoGrace}
               showRecoveryNudge={isFirebaseConfigured && !recoveryNudgeDismissed && Boolean(recoveryCode)}
               onOpenProfile={openProfileDialog}
@@ -1380,7 +1472,7 @@ export default function App() {
             <div className="space-y-3">
               <div className="text-center max-w-lg mx-auto">
                 <h2 className="font-display text-2xl sm:text-3xl font-extrabold text-white leading-tight">
-                  Your 2027 Share Card
+                  Your 2027 Receipt
                 </h2>
                 <p className="text-xs sm:text-sm text-slate-400 mt-0.5">
                   Pick a style and share or save your slip.
@@ -1393,7 +1485,7 @@ export default function App() {
                   </div>
                 }
               >
-                <ReceiptShareCard
+                <ReceiptShareCard key={activeLeague?.id}
                   member={myMemberRecord}
                   predictions={predictions}
                   league={activeLeague}
@@ -1408,7 +1500,21 @@ export default function App() {
             </div>
           )}
         </div>
+        }
       </main>
+      {hosting&&<ModernDialog open title="You’re the host!" onClose={()=>setHosting(null)} subtitle="Settle disputes, adjust late penalties or reopen slips in league settings.">
+        <p>{hosting.name} · {hosting.code}</p>
+        {hosting.failed&&<p role="alert">Could not copy picks. Originals are unchanged.{retryButton}</p>}
+        {['Share invite','Copy invite link','Start making predictions'].map((label,i)=><button type="button" key={label} disabled={busy}
+          className={`w-full mt-3 p-3 rounded-xl font-bold disabled:opacity-50 ${i === 0 ? 'bg-[#c8ff00] hover:bg-[#d8ff4d] text-black' : 'border border-white/10 bg-white/5 hover:bg-white/10 text-white'}`} onClick={async()=>{
+          if(i===2){setHosting(null);switchTab('picks');return}
+          const url=location.origin+location.pathname+'?join='+hosting.code
+          try{if(!i&&navigator.share)await navigator.share({url,text:currentUser.displayName+' invites you to '+hosting.name+' · PopCulture 2027 · 12 credits. Make your calls!'})
+          else{await navigator.clipboard.writeText(url);setHosting({...hosting,notice:'Link copied'})}}
+          catch(e){if(e.name!=='AbortError')setHosting({...hosting,notice:url})}
+        }}>{label}</button>)}
+        <p role="status" className="break-all">{hosting.notice}</p>
+      </ModernDialog>}
 
       {/* Create League Dialog */}
       <ModernDialog
@@ -1450,7 +1556,8 @@ export default function App() {
             />
           </div>
           {dialogError && <p className="text-xs text-rose-400">{dialogError}</p>}
-          <button
+          {copyChoice}
+          <button disabled={busy||!ready}
             type="submit"
             className="w-full py-3 rounded-xl bg-[#c8ff00] hover:bg-[#d8ff4d] text-black font-display font-extrabold text-sm"
           >
@@ -1514,8 +1621,10 @@ export default function App() {
               className="w-full px-4 py-2.5 rounded-xl bg-black/40 border border-white/15 text-base sm:text-sm text-white focus:outline-none focus:border-[#c8ff00]"
             />
           </div>
-          <div>
-            <label htmlFor="league-code" className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
+          <label className="block">Avatar <select className="bg-black p-2 rounded-xl" value={avatar||currentUser.avatarEmoji} onChange={e=>setAvatar(e.target.value)}>{AVATAR_CHOICES.map(a=><option key={a} value={a}>{a} {AVATAR_LABELS[a]}</option>)}</select></label>
+          <button type="button" className="text-sm underline" onClick={()=>setRestoreOpen(true)}>Already played? Restore your account</button>
+          {joinPreview.status==='found'&&!editCode?<button type="button" className="block text-sm" onClick={()=>setEditCode(true)}>Use a different code</button>:<div>
+            <label htmlFor="league-code"  className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
               Invite Code
             </label>
             <input
@@ -1527,13 +1636,14 @@ export default function App() {
               required
               maxLength={12}
               value={joinCode}
-              onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
+              onChange={(e) => {setJoinPreview({status:'idle',league:null});setJoinCode(e.target.value.toUpperCase())}}
               placeholder="POP27X"
               className="w-full px-4 py-2.5 rounded-xl bg-black/40 border border-white/15 text-base sm:text-sm text-white font-mono-receipt uppercase tracking-widest focus:outline-none focus:border-[#c8ff00]"
             />
-          </div>
+          </div>}
           {dialogError && <p className="text-xs text-rose-400">{dialogError}</p>}
-          <button
+          {copyChoice}
+          <button disabled={busy||!ready}
             type="submit"
             className="w-full py-3 rounded-xl bg-[#c8ff00] hover:bg-[#d8ff4d] text-black font-display font-extrabold text-sm"
           >
@@ -1700,7 +1810,7 @@ export default function App() {
               </div>
             }
           >
-            <ReceiptShareCard
+            <ReceiptShareCard key={activeLeague?.id}
               member={receiptMember}
               members={members}
               predictions={predictions}

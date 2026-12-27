@@ -1,3 +1,5 @@
+import {Outcomes,StatusFilter} from './Outcomes'
+import {matchesStatus} from '../lib/scoring'
 import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { Plus, Sparkles, Trash2, CheckCircle2, XCircle, Clock, Flame, Ban, Pencil, Check, X, Lock, KeyRound } from 'lucide-react';
 import {
@@ -42,18 +44,22 @@ export default function PredictionBuilder({
   onEditPrediction,
   onDeletePrediction,
   onClearPredictions,
-  onOpenReceipt,
+  onOpenReceipt,leagueId,late,penalty,isHost,
 }) {
-  const [text, setText] = useState('');
-  const [categoryId, setCategoryId] = useState('music');
-  const [tier, setTier] = useState('bold');
+  const key='pc27:draft:'+currentUser.uid+':'+(leagueId||'staging')
+  const [draft]=useState(()=>{try{return JSON.parse(sessionStorage.getItem(key))||{}}catch{return {}}})
+  const [status,setStatus]=useState('all')
+  const [expanded,expand]=useState(false)
+  const [text, setText] = useState(draft.text??'');
+  const [categoryId, setCategoryId] = useState(draft.categoryId??'music');
+  const [tier, setTier] = useState(draft.tier??'bold');
   const [submitting, setSubmitting] = useState(false);
   const [shameStep, setShameStep] = useState(-1);
   const [shameSource, setShameSource] = useState('add');
-  const [editingId, setEditingId] = useState(null);
-  const [editText, setEditText] = useState('');
-  const [editCategoryId, setEditCategoryId] = useState('music');
-  const [editTier, setEditTier] = useState('bold');
+  const [editingId, setEditingId] = useState(draft.editingId??null);
+  const [editText, setEditText] = useState(draft.editText??'');
+  const [editCategoryId, setEditCategoryId] = useState(draft.editCategoryId??'music');
+  const [editTier, setEditTier] = useState(draft.editTier??'bold');
   const [savingEdit, setSavingEdit] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
   const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
@@ -65,23 +71,29 @@ export default function PredictionBuilder({
   const composerRef = useRef(null);
   const deleteResetRef = useRef(null);
 
+  useEffect(()=>{
+    try{if(text||editingId)sessionStorage.setItem(key,JSON.stringify({text,categoryId,tier,editingId,editText,editCategoryId,editTier}))
+    else sessionStorage.removeItem(key)}catch{/* Optional browser storage */}
+  },[text,categoryId,tier,editingId,editText,editCategoryId,editTier,key])
   const myPredictions = predictions.filter((p) => p.uid === currentUser.uid);
   const potential=myPredictions.reduce((sum,p)=>sum+getPotentialPoints(p,memberCount),0);
   const selectedCategory = getCategoryById(categoryId);
   const usedCredits = getUsedCredits(predictions, currentUser.uid, memberCount);
-  const remainingCredits = Math.max(0, MAX_SLIP_CREDITS - usedCredits);
+  const remainingCredits = Math.min(Math.max(0, MAX_SLIP_CREDITS - usedCredits),isLocked&&!late?vetoGrace.allowanceCredits||0:12);
+  const full=usedCredits===12&&!isLocked
+  const visible=myPredictions.filter(p=>matchesStatus(p,status,memberCount))
   const selectedTier = CONFIDENCE_TIERS[tier] || CONFIDENCE_TIERS.safe;
   const selectedTierCost = selectedTier.cost || 1;
   const canAffordSelectedTier = remainingCredits >= selectedTierCost;
-  const canAddPick = !isLocked || Boolean(vetoGrace?.active);
-  const showPreview = canAddPick && canAffordSelectedTier && remainingCredits > 0;
+  const canAddPick = late || !isLocked || Boolean(vetoGrace?.active);
+  const showPreview = !!text.trim() && canAddPick && canAffordSelectedTier && remainingCredits > 0;
   const afterSubmitCredits = Math.max(0, remainingCredits - selectedTierCost);
   const usedPercent = Math.min(100, (usedCredits / MAX_SLIP_CREDITS) * 100);
   const previewPercent = showPreview
     ? Math.min(100 - usedPercent, (selectedTierCost / MAX_SLIP_CREDITS) * 100)
     : 0;
   const hitsZero = showPreview && afterSubmitCredits === 0;
-  const showFloatingBudget = canAddPick && budgetOutOfView && composerInView;
+  const showFloatingBudget = !full && canAddPick && budgetOutOfView && composerInView;
 
   useEffect(() => {
     return () => {
@@ -149,13 +161,13 @@ export default function PredictionBuilder({
 
     setSubmitting(true);
     try {
-      await onAddPrediction({
+      const saved=await onAddPrediction({
         text: trimmed,
         category: selectedCategory.id,
         emoji: selectedCategory.emoji,
         tier,
       });
-      setText('');
+      if(saved){setText('');expand(false)}
     } finally {
       setSubmitting(false);
     }
@@ -209,13 +221,13 @@ export default function PredictionBuilder({
     }
     setSavingEdit(true);
     try {
-      await onEditPrediction?.(pred.id, {
+      const saved=await onEditPrediction?.(pred.id, {
         text: trimmed,
         category: nextCat.id,
         emoji: nextCat.emoji,
         tier: editTier,
       });
-      cancelEditing();
+      if(saved!==false)cancelEditing();
     } finally {
       setSavingEdit(false);
     }
@@ -255,7 +267,14 @@ export default function PredictionBuilder({
       )}
 
       {/* Left: Composer */}
-      <section ref={composerRef} className="lg:col-span-5 squircle bg-[#12121d] border border-white/10 p-6 shadow-xl">
+      <div className="lg:col-span-5 min-w-0 space-y-4">
+      {full&&<section className="squircle border border-[#c8ff00]/30 bg-[#12121d] p-5 space-y-3">
+        <h2 className="font-display text-xl text-[#c8ff00]">You’re all set.</h2>
+        <p>{myPredictions.filter(p=>!isPredictionVetoed(p,memberCount)).length} picks · 12 credits spent · {potential} pts possible</p>
+        <button type="button" className="bg-[#c8ff00] text-black p-3 rounded-xl font-bold w-full" onClick={onOpenReceipt}>Print my receipt</button>
+        <button type="button" className="w-full rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 py-3 text-sm font-bold" aria-controls="pick-composer" aria-expanded={expanded} onClick={()=>expand(!expanded)}>{expanded?'Hide prediction form':'Show prediction form'}</button>
+      </section>}
+      <section id="pick-composer" hidden={full && !expanded} ref={composerRef} className="squircle bg-[#12121d] border border-white/10 p-6 shadow-xl">
         <div className="flex items-center justify-between mb-4">
           <div>
             <span className="text-xs font-mono-receipt uppercase tracking-widest text-[#c8ff00]">
@@ -271,10 +290,11 @@ export default function PredictionBuilder({
         </div>
 
         {/* 5-day post-deadline veto grace banner */}
-        {isLocked && vetoGrace?.active && (
+        {late&&<p>Late entry · 48 hours from joining · {penalty} pts overall</p>}
+        {isLocked && !late && vetoGrace?.active && (
           <div className="mb-4 p-3 rounded-xl bg-amber-500/15 border border-amber-400/40 text-amber-100 text-xs leading-snug">
-            <span className="font-bold text-amber-300">5-day veto replacement window:</span>{' '}
-            {vetoGrace.days}d {vetoGrace.hours}h left to replace your vetoed pick with no extra penalty.
+            <span className="font-bold text-amber-300">{remainingCredits} replacement credits · Next expiry</span>{' '}
+            {vetoGrace.days}d {vetoGrace.hours}h remaining.
           </div>
         )}
 
@@ -542,6 +562,7 @@ export default function PredictionBuilder({
         </div>
       </section>
 
+      </div>
       {/* Right: My Predictions List */}
       <section className="lg:col-span-7 squircle bg-[#12121d] border border-white/10 p-6 shadow-xl">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
@@ -606,7 +627,8 @@ export default function PredictionBuilder({
           </div>
         )}
 
-        {myPredictions.length === 0 ? (
+        {myPredictions.length>0&&<StatusFilter value={status} onChange={setStatus}/>}
+        {myPredictions.length&&!visible.length?<p>No matching picks.</p>:myPredictions.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-white/15 p-10 text-center text-slate-400">
             <p className="text-lg font-semibold text-white mb-1">Your 2027 receipt is empty</p>
             <p className="text-sm">
@@ -616,7 +638,7 @@ export default function PredictionBuilder({
           </div>
         ) : (
           <ul className="space-y-3">
-            {myPredictions.map((pred) => {
+            {visible.map((pred) => {
               const tierInfo = CONFIDENCE_TIERS[pred.tier] || CONFIDENCE_TIERS.safe;
               const vetoed = isPredictionVetoed(pred, memberCount);
               const earned = getPredictionPoints(pred, memberCount);
@@ -625,8 +647,8 @@ export default function PredictionBuilder({
               return (
                 <li
                   key={pred.id}
-                  className={`group p-4 rounded-2xl border transition-colors ${
-                    isEditing ? '' : 'flex items-start gap-3.5'
+                  className={`group p-2 sm:p-4 break-words rounded-2xl border transition-colors ${
+                    isEditing ? '' : 'flex items-start gap-1 sm:gap-3.5'
                   } ${
                     vetoed
                       ? 'bg-rose-500/5 border-rose-500/30 opacity-75'
@@ -740,7 +762,7 @@ export default function PredictionBuilder({
                           {pred.text}
                         </p>
                         <div className="flex flex-wrap items-center gap-2 mt-2">
-                          <span className="whitespace-nowrap text-[11px] font-mono-receipt font-bold px-2 py-0.5 rounded-md bg-white/10 text-[#c8ff00]">
+                          <span className="text-[11px] font-mono-receipt font-bold px-2 py-0.5 rounded-md bg-white/10 text-[#c8ff00]">
                             {tierInfo.label.toUpperCase()} ({tierInfo.badge} · {tierInfo.cost}cr)
                           </span>
                           {vetoed ? (
@@ -783,6 +805,7 @@ export default function PredictionBuilder({
                             </>
                           )}
                         </div>
+                      {leagueId&&!vetoed&&!isEditing&&<Outcomes isHost={isHost} pred={pred} update={onEditPrediction}/>}
                       </div>
                       {!isLocked && (
                         <div className="flex items-center gap-2 shrink-0">

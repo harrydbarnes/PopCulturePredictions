@@ -1,6 +1,6 @@
 import Printer from './Printer'
 import {Review} from './Highlights'
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useId, useEffect, useRef, useState } from 'react';
 import { Download, Loader2, Share2, Sparkles } from 'lucide-react';
 import {
   BONUS_POINTS,
@@ -75,6 +75,12 @@ export default function ReceiptShareCard({
   const [sharing, setSharing] = useState(false);
   const [review,setReview]=useState(Date.now()>=Date.UTC(2027,11,1))
   const [detached,setDetached]=useState(false)
+  const cache=useRef(null)
+  const codeId = useId();
+  const [includeCode,setInclude]=useState(false)
+  const [message,notify]=useState('')
+  const [retry,setRetry]=useState('')
+  useEffect(()=>{import('html2canvas').catch(()=>{})},[])
   const receiptRef = useRef(null);
 
   useEffect(() => {
@@ -105,50 +111,44 @@ export default function ReceiptShareCard({
     });
   };
 
-  const handleDownload = async () => {
-    if (downloading || isEmpty || !receiptRef.current) return;
-    setDownloading(true);
-    try {
-      const canvas = await renderCanvas();
-      const link = document.createElement('a');
-      link.href = canvas.toDataURL('image/png');
-      link.download = `${member.displayName.replace(/[^a-z0-9]/gi, '_')}-2027-receipt.png`;
-      link.click();
-    } finally {
-      setDownloading(false);
-    }
-  };
-
-  const handleNativeShare = async () => {
-    if (sharing || isEmpty || !receiptRef.current || !canNativeShare) return;
-    setSharing(true);
-    const ownerLabel = isOwnCard ? 'My' : formatPossessive(member.displayName);
-    try {
-      const canvas = await renderCanvas();
-      const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
-      const filename = `${member.displayName.replace(/[^a-z0-9]/gi, '_')}-2027-receipt.png`;
-      const file = blob ? new File([blob], filename, { type: 'image/png' }) : null;
-
-      if (file && navigator.canShare?.({ files: [file] })) {
-        await navigator.share({
-          title: `${formatPossessive(member.displayName)} 2027 Pop Culture Receipt`,
-          text: `${ownerLabel} 2027 Pop Culture Predictions (${formatShortPts(score.total)})`,
-          files: [file],
-        });
-      } else {
-        const ownerLabelInline = isOwnCard ? 'my' : formatPossessive(member.displayName);
-        await navigator.share({
-          title: `${formatPossessive(member.displayName)} 2027 Pop Culture Receipt`,
-          text: `Check out ${ownerLabelInline} 2027 Pop Culture Predictions (${formatShortPts(score.total)})!`,
-          url: window.location.href,
-        });
-      }
-    } catch {
-      // User cancelled share sheet
-    } finally {
-      setSharing(false);
-    }
-  };
+  const signature=JSON.stringify([member,memberPreds,score,themeId,review,includeCode,league?.name,league?.id,review&&members,review&&predictions])
+  async function prepare(){
+    await document.fonts.ready
+    const canvas=await renderCanvas()
+    const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'))
+    if(!blob)throw Error('Image unavailable')
+    const file=new File([blob],'PopCulture-2027.png',{type:'image/png'})
+    cache.current={signature,file}
+    return file
+  }
+  function cached(){return cache.current?.signature===signature?cache.current.file:null}
+  async function handleDownload(){
+    setDownloading(true);notify('')
+    try{
+      const file=cached()||await prepare()
+      const link=document.createElement('a')
+      link.href=URL.createObjectURL(file);link.download=file.name;link.click()
+      setTimeout(()=>URL.revokeObjectURL(link.href),60000)
+    }catch{notify('Could not save the image. Try Copy text.')}finally{setDownloading(false)}
+  }
+  async function handleNativeShare(){
+    setSharing(true);notify('')
+    try{
+      const file=cached()||await prepare()
+      if(!navigator.canShare?.({files:[file]})){notify('File sharing unavailable. Save PNG or copy the text.');return}
+      await navigator.share({files:[file],title:'PopCulture 2027'})
+      setRetry('')
+    }catch(e){
+      if(e.name==='NotAllowedError'&&cached()&&retry!==signature)setRetry(signature)
+      else if(e.name!=='AbortError')notify('Could not share. Try Save PNG or Copy text.')
+    }finally{setSharing(false)}
+  }
+  async function copyText(){
+    try{
+      await navigator.clipboard.writeText([member.displayName+' · PopCulture 2027 · '+score.total+' pts',...memberPreds.map(p=>p.text+' ('+CONFIDENCE_TIERS[p.tier].label+')')].join('\n'))
+      notify('Predictions copied')
+    }catch{notify('Clipboard unavailable. Try Save PNG.')}
+  }
 
   return (
     <div id="receipt-share-controls" className="scroll-mt-32 flex flex-col items-center gap-3.5">
@@ -158,7 +158,7 @@ export default function ReceiptShareCard({
         <div className="grid grid-cols-2 gap-2">
           {RECEIPT_THEMES.map((t) => (
             <button
-              key={t.id}
+              disabled={sharing||downloading} key={t.id}
               type="button"
               onClick={() => handleSelectTheme(t.id)}
               aria-pressed={themeId === t.id}
@@ -178,25 +178,30 @@ export default function ReceiptShareCard({
             <button
               type="button"
               onClick={handleNativeShare}
-              disabled={sharing || isEmpty}
-              className="flex-1 inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-full bg-[#ff3b6b] hover:bg-[#ff527d] disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold text-xs uppercase tracking-wider transition-colors"
+              disabled={sharing || downloading || isEmpty}
+              className="flex-1 inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-full bg-[#c8ff00] !text-black disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold text-xs uppercase tracking-wider transition-colors"
             >
               {sharing ? <Loader2 size={15} className="animate-spin" /> : <Share2 size={15} />}
-              {sharing ? 'Preparing...' : 'Share Receipt'}
+              {sharing ? 'Preparing...' : retry===signature?'Tap to open share sheet':'Share Receipt'}
             </button>
           )}
 
           <button
             type="button"
             onClick={handleDownload}
-            disabled={downloading || isEmpty}
-            className="flex-1 inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-full bg-[#c8ff00] hover:bg-[#d8ff4d] disabled:opacity-40 disabled:cursor-not-allowed text-black font-bold text-xs uppercase tracking-wider transition-colors"
+            disabled={sharing || downloading || isEmpty}
+            className="flex-1 inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-full bg-white/10 !text-white disabled:opacity-40 disabled:cursor-not-allowed text-black font-bold text-xs uppercase tracking-wider transition-colors"
           >
             {downloading ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />}
             {downloading ? 'Printing...' : 'Save PNG'}
           </button>
         </div>
 
+        {!isEmpty&&<div className="flex gap-3 justify-center flex-wrap text-sm">
+          <button type="button" onClick={copyText}>Copy text</button>
+          {league?.code&&<label htmlFor={codeId} className="inline-flex min-h-[44px] items-center gap-2"><input id={codeId} type="checkbox" checked={includeCode} disabled={sharing||downloading} onChange={e=>setInclude(e.target.checked)}/> Include private invite code</label>}
+        </div>}
+        <span role="status" className="text-center text-sm">{message}</span>
         {isEmpty && (
           <p className="text-center text-xs text-slate-400">
             Add at least one pick in My Picks before sharing or saving your slip.
@@ -229,7 +234,7 @@ export default function ReceiptShareCard({
           >
             <div className="flex items-center justify-between text-[10px] font-mono-receipt uppercase tracking-[0.2em] opacity-85">
               <span>OFFICIAL 2027 SLIP</span>
-              <span>#{league?.code || 'POP27X'}</span>
+              <span>#{includeCode&&league?.code||'SLIP-27'}</span>
             </div>
             <h3 className="font-display text-2xl font-extrabold tracking-tight leading-none mt-2 uppercase">
               {member.avatarEmoji} {formatPossessive(member.displayName)}
