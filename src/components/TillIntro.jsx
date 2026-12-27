@@ -1,12 +1,33 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import ModernDialog from './ModernDialog';
 import { CONFIDENCE_TIERS } from '../lib/scoring';
+
+const VETO_PLAYERS = [
+  { name: 'Alex', emoji: '🦊' },
+  { name: 'Sam', emoji: '😎' },
+  { name: 'Jo', emoji: '🍿' },
+];
+
+const prefersReducedMotion = () =>
+  typeof window !== 'undefined' &&
+  window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 export default function TillIntro({ close, play, join, create, hasLeague, penalty }) {
   const [page, go] = useState(0);
   const [tier, select] = useState(CONFIDENCE_TIERS.bold);
-  const [votes, vote] = useState(0);
+  const [votes, setVotes] = useState(0);
   const start = useRef(null);
+
+  useEffect(() => {
+    if (page !== 2 || prefersReducedMotion()) return undefined;
+    const timers = [
+      setTimeout(() => setVotes(1), 850),
+      setTimeout(() => setVotes(2), 1550),
+      setTimeout(() => setVotes(3), 2150),
+    ];
+    return () => timers.forEach(clearTimeout);
+  }, [page]);
+
   const title = [
     'You heard it here first.',
     'Spend your 12 credits.',
@@ -30,7 +51,7 @@ export default function TillIntro({ close, play, join, create, hasLeague, penalt
   const primary = button + ' flex-1 !bg-[#c8ff00] text-black';
   function move(i) {
     go(i);
-    if (i === 2) vote(0);
+    if (i === 2) setVotes(prefersReducedMotion() ? VETO_PLAYERS.length : 0);
   }
   return (
     <ModernDialog
@@ -100,27 +121,88 @@ export default function TillIntro({ close, play, join, create, hasLeague, penalt
               <p>You · {call}</p>
               <b className="ink-mark">HIT · LONE WOLF +1</b>
             </div>
+          ) : page === 2 ? (
+            <div className="w-full flex flex-col items-center gap-3.5 py-1 relative">
+              <div className="relative w-full flex justify-center">
+                <div className="till-paper">
+                  <b>POPCULTURE / 27</b>
+                  <hr />
+                  A film wins an Oscar
+                  <hr />
+                  {votes >= 2
+                    ? 'Majority hit · Refunded'
+                    : votes === 1
+                    ? '1 / 2 votes needed'
+                    : 'Players voting…'}
+                  <div className="till-code" />
+                </div>
+                {votes >= 2 && (
+                  <b className="ink-mark till-veto-stamp absolute bottom-5 right-3 sm:right-6">
+                    VETOED · REFUNDED
+                  </b>
+                )}
+              </div>
+              <div
+                className="flex items-center justify-center gap-3 w-full"
+                role="group"
+                aria-label="Player veto votes"
+              >
+                {VETO_PLAYERS.map((player, idx) => {
+                  const votedNo = votes > idx;
+                  return (
+                    <div key={player.name} className="flex flex-col items-center gap-1 min-w-[66px]">
+                      <div className="relative">
+                        <span
+                          aria-hidden="true"
+                          className={`flex h-11 w-11 items-center justify-center rounded-full border-2 text-lg transition-colors duration-200 ${
+                            votedNo
+                              ? 'border-rose-500/80 bg-rose-500/20'
+                              : 'border-white/20 bg-white/10'
+                          }`}
+                        >
+                          {player.emoji}
+                        </span>
+                        <span
+                          className={`absolute -bottom-1.5 left-1/2 -translate-x-1/2 inline-flex items-center justify-center min-w-[34px] h-[18px] px-1.5 rounded-full text-[10px] font-extrabold border whitespace-nowrap ${
+                            votedNo
+                              ? 'till-vote-no bg-rose-500 border-rose-300/70 text-white'
+                              : 'bg-[#12121d] border-white/25 text-slate-200'
+                          }`}
+                        >
+                          {votedNo ? (
+                            '✕ No'
+                          ) : (
+                            <span className="inline-flex items-center gap-0.5">
+                              <span className="sr-only">{player.name} is voting</span>
+                              <span className="till-dot h-1 w-1 rounded-full bg-current" aria-hidden="true" />
+                              <span className="till-dot h-1 w-1 rounded-full bg-current" aria-hidden="true" />
+                              <span className="till-dot h-1 w-1 rounded-full bg-current" aria-hidden="true" />
+                            </span>
+                          )}
+                        </span>
+                      </div>
+                      <span className="text-[11px] text-slate-300 mt-1">{player.name}</span>
+                    </div>
+                  );
+                })}
+              </div>
+              <span className="sr-only" aria-live="polite">
+                {votes >= 2 ? 'Majority voted no. Pick vetoed and credits refunded.' : ''}
+              </span>
+            </div>
           ) : (
             <>
               <div className="till-paper">
                 <b>POPCULTURE / 27</b>
                 <hr />
-                {page === 2 ? 'A film wins an Oscar' : call}
+                {call}
                 <hr />
-                {page === 2
-                  ? votes + ' / 2 votes needed'
-                  : tier.label + ' · ' + tier.cost + 'cr · +' + tier.points + ' if right'}
+                {tier.label + ' · ' + tier.cost + 'cr · +' + tier.points + ' if right'}
                 <div className="till-code" />
               </div>
-              {page === 2 && votes < 2 ? (
-                <button className={primary + ' absolute bottom-3'} onClick={() => vote(votes + 1)}>
-                  Simulate vote {votes + 1} of 2
-                </button>
-              ) : (
-                <b className="ink-mark absolute bottom-6 right-4">
-                  {page === 2 ? 'VETOED · REFUNDED' : page === 4 ? 'ON RECORD' : 'CALLED IT'}
-                </b>
-              )}
+              <b className="ink-mark absolute bottom-6 right-4">
+                {page === 4 ? 'ON RECORD' : 'CALLED IT'}
+              </b>
             </>
           )}
         </div>
