@@ -24,7 +24,7 @@ export function StatusFilter({ value, onChange }) {
     </select>
   );
 }
-export function Outcomes({ pred, update }) {
+export function Outcomes({ pred, update, isHost = false }) {
   const [confirm, setConfirm] = useState(null);
   const [busy, setBusy] = useState(false);
   async function apply(patch) {
@@ -38,7 +38,12 @@ export function Outcomes({ pred, update }) {
   }
   function choose(id) {
     const patch = id === 'wolf' ? { loneWolf: !pred.loneWolf } : { status: id, loneWolf: false };
-    if (patch.loneWolf || !localStorage.getItem(notice)) setConfirm(patch);
+    let showHonour = !isHost;
+    if (!isHost) {
+      try { showHonour = !localStorage.getItem(notice); }
+      catch { /* Restricted storage. Keep the prompt available. */ }
+    }
+    if (patch.loneWolf || showHonour) setConfirm(patch);
     else apply(patch);
   }
   return (
@@ -79,7 +84,10 @@ export function Outcomes({ pred, update }) {
               type="button"
               className="bg-[#c8ff00] text-black font-bold rounded-xl p-3"
               onClick={() => {
-                localStorage.setItem(notice, '1');
+                if (!confirm.loneWolf) {
+                  try { localStorage.setItem(notice, '1'); }
+                  catch { /* Scoring still works without storage. */ }
+                }
                 apply(confirm);
               }}
             >

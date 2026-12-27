@@ -44,7 +44,7 @@ export default function PredictionBuilder({
   onEditPrediction,
   onDeletePrediction,
   onClearPredictions,
-  onOpenReceipt,leagueId,late,penalty,
+  onOpenReceipt,leagueId,late,penalty,isHost,
 }) {
   const key='pc27:draft:'+currentUser.uid+':'+(leagueId||'staging')
   const [draft]=useState(()=>{try{return JSON.parse(sessionStorage.getItem(key))||{}}catch{return {}}})
@@ -267,13 +267,14 @@ export default function PredictionBuilder({
       )}
 
       {/* Left: Composer */}
-      {full&&<section className="lg:col-span-5 squircle border border-[#c8ff00]/30 bg-[#12121d] p-5 space-y-3">
+      <div className="lg:col-span-5 min-w-0 space-y-4">
+      {full&&<section className="squircle border border-[#c8ff00]/30 bg-[#12121d] p-5 space-y-3">
         <h2 className="font-display text-xl text-[#c8ff00]">You’re all set.</h2>
         <p>{myPredictions.filter(p=>!isPredictionVetoed(p,memberCount)).length} picks · 12 credits spent · {potential} pts possible</p>
         <button type="button" className="bg-[#c8ff00] text-black p-3 rounded-xl font-bold w-full" onClick={onOpenReceipt}>Print my receipt</button>
-        <button type="button" aria-expanded={expanded} onClick={()=>expand(!expanded)}>{expanded?'Hide editor':'Review or edit predictions'}</button>
+        <button type="button" className="w-full rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 py-3 text-sm font-bold" aria-controls="pick-composer" aria-expanded={expanded} onClick={()=>expand(!expanded)}>{expanded?'Hide prediction form':'Show prediction form'}</button>
       </section>}
-      <section hidden={full} ref={composerRef} className="lg:col-span-5 squircle bg-[#12121d] border border-white/10 p-6 shadow-xl">
+      <section id="pick-composer" hidden={full && !expanded} ref={composerRef} className="squircle bg-[#12121d] border border-white/10 p-6 shadow-xl">
         <div className="flex items-center justify-between mb-4">
           <div>
             <span className="text-xs font-mono-receipt uppercase tracking-widest text-[#c8ff00]">
@@ -289,7 +290,7 @@ export default function PredictionBuilder({
         </div>
 
         {/* 5-day post-deadline veto grace banner */}
-        {late&&<p>Late entry · {penalty} pts overall</p>}
+        {late&&<p>Late entry · 48 hours from joining · {penalty} pts overall</p>}
         {isLocked && !late && vetoGrace?.active && (
           <div className="mb-4 p-3 rounded-xl bg-amber-500/15 border border-amber-400/40 text-amber-100 text-xs leading-snug">
             <span className="font-bold text-amber-300">{remainingCredits} replacement credits · Next expiry</span>{' '}
@@ -561,8 +562,9 @@ export default function PredictionBuilder({
         </div>
       </section>
 
+      </div>
       {/* Right: My Predictions List */}
-      <section hidden={full&&!expanded} className="lg:col-span-7 squircle bg-[#12121d] border border-white/10 p-6 shadow-xl">
+      <section className="lg:col-span-7 squircle bg-[#12121d] border border-white/10 p-6 shadow-xl">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
           <div>
             <span className="text-xs font-mono-receipt uppercase tracking-widest text-slate-400">
@@ -803,7 +805,7 @@ export default function PredictionBuilder({
                             </>
                           )}
                         </div>
-                      {leagueId&&!vetoed&&!isEditing&&<Outcomes pred={pred} update={onEditPrediction}/>}
+                      {leagueId&&!vetoed&&!isEditing&&<Outcomes isHost={isHost} pred={pred} update={onEditPrediction}/>}
                       </div>
                       {!isLocked && (
                         <div className="flex items-center gap-2 shrink-0">

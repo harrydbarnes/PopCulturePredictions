@@ -27,7 +27,10 @@ test('UTC cutoffs, scored votes, late penalty', () => {
   assert.equal(isVetoWindowOpen(call, new Date(jan + 5 * day)), false);
   assert.equal(lateEntrant({ joinedAt: jan - 1 }), false);
   const late = { uid: 'a', joinedAt: jan };
-  assert.equal(lateEntrant(late), true);
+  assert.equal(lateEntrant(late, jan), true);
+  assert.equal(lateEntrant(late, jan + 2 * day), true);
+  assert.equal(lateEntrant(late, jan + 2 * day + 1), false);
+  assert.equal(lateEntrant({ ...late, lockedInEarly: true }, jan), false);
   assert.equal(calculateMemberScore(late, [call, call], 3, -1).total, -1);
   for (const t of [Date.UTC(2027, 11, 1), Date.UTC(2028, 0, 1)])
     assert.equal(getVetoGraceInfo([veto], 'a', 3, t).active, false);

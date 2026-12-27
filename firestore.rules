@@ -413,7 +413,8 @@ service cloud.firestore {
         }
         function lateEntry() {
           let m = get(/databases/$(database)/documents/leagues/$(leagueId)/members/$(request.auth.uid)).data;
-          return m.joinedAt >= timestamp.date(2027,1,1) && !m.lockedInEarly;
+          return m.joinedAt >= timestamp.date(2027,1,1) && !m.lockedInEarly &&
+            m.joinedAt <= request.time && request.time <= m.joinedAt + duration.value(48, 'h');
         }
         // Only league members can read predictions in the league.
         allow read: if isLeagueMember(leagueId);

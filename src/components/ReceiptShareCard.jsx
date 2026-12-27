@@ -1,6 +1,6 @@
 import Printer from './Printer'
 import {Review} from './Highlights'
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useId, useEffect, useRef, useState } from 'react';
 import { Download, Loader2, Share2, Sparkles } from 'lucide-react';
 import {
   BONUS_POINTS,
@@ -76,6 +76,7 @@ export default function ReceiptShareCard({
   const [review,setReview]=useState(Date.now()>=Date.UTC(2027,11,1))
   const [detached,setDetached]=useState(false)
   const cache=useRef(null)
+  const codeId = useId();
   const [includeCode,setInclude]=useState(false)
   const [message,notify]=useState('')
   const [retry,setRetry]=useState('')
@@ -198,7 +199,7 @@ export default function ReceiptShareCard({
 
         {!isEmpty&&<div className="flex gap-3 justify-center flex-wrap text-sm">
           <button type="button" onClick={copyText}>Copy text</button>
-          {league?.code&&<label><input type="checkbox" checked={includeCode} disabled={sharing||downloading} onChange={e=>setInclude(e.target.checked)}/> Include private invite code</label>}
+          {league?.code&&<label htmlFor={codeId} className="inline-flex min-h-[44px] items-center gap-2"><input id={codeId} type="checkbox" checked={includeCode} disabled={sharing||downloading} onChange={e=>setInclude(e.target.checked)}/> Include private invite code</label>}
         </div>}
         <span role="status" className="text-center text-sm">{message}</span>
         {isEmpty && (

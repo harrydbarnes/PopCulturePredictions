@@ -278,7 +278,7 @@ export default function LeagueBoard({
                 title="Copy invite code"
               >
                 <span className="text-slate-400 font-normal">CODE:</span>
-                <span className="text-[#c8ff00]">{league.code}</span>
+                <span className="invite-code text-[#c8ff00]">{league.code}</span>
                 {copiedCode ? <Check size={15} className="text-emerald-400" /> : <Copy size={15} className="text-slate-400" />}
               </button>
 
@@ -597,7 +597,7 @@ export default function LeagueBoard({
                     {/* Scoring & Veto Action Bar */}
                     {((canScore && !vetoed) || canVoteVeto) && (
                       <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-white/5">
-                        {canScore&&!vetoed&&<Outcomes pred={pred} update={onUpdatePrediction}/>}
+                        {canScore&&!vetoed&&<Outcomes isHost={isHost} pred={pred} update={onUpdatePrediction}/>}
                         {canVoteVeto && (
                           <button
                             type="button"

@@ -111,7 +111,7 @@ function clearInvite(){
 export default function App() {
  const [leaguesReady,setLeaguesReady]=useState(!isFirebaseConfigured)
  const [loadError,setLoadError]=useState(false)
- const [importFailed,setImportFailed]=useState(false)
+ const [failedImports, setFailedImports] = useState({})
  const [busy,setBusy]=useState(false)
  const [copy,setCopy]=useState(true)
  const [avatar,setAvatar]=useState('')
@@ -504,11 +504,46 @@ export default function App() {
   const saveStage=list=>{localStorage.setItem(stagingKey,JSON.stringify(list));setStage({key:stagingKey,list})}
   const source=copyable(predictions,currentUser.uid,members.length)
   const copyChoice=!!source.length && ready && isFirebaseConfigured && <label className="block text-sm"><input type="checkbox" checked={copy} onChange={e=>setCopy(e.target.checked)}/> Copy my {source.length} predictions from {activeLeague?.name||'this device'}<span className="block text-xs text-slate-300">{copy?'Independent copies. Scores and votes start fresh.':'Start fresh in this league.'}</span></label>
-  async function importPicks(id,user){
-    if(!copy||!source.length)return
-    try{await copyIntoLeague(id,user,source);if(!activeLeague)saveStage([])}
-    catch{setDialogError('Your league is ready but the picks were not copied. Originals are unchanged.');return false}
+  // The active league changes after joining. Retry the original selection, never the destination's picks.
+  const importFailed = failedImports[activeLeague?.id]?.uid === currentUser.uid && !!activeLeague;
+  async function importPicks(id, user) {
+    const previous = failedImports[id];
+    const job = previous?.uid === user.uid ? previous : {
+      uid: user.uid, picks: copy ? source : [], staged: !activeLeague,
+    };
+    if (!job.picks.length) return true;
+    try {
+      await copyIntoLeague(id, user, job.picks);
+    } catch {
+      setFailedImports(old => ({ ...old, [id]: job }));
+      return false;
+    }
+    // Storage cleanup must never cause a second successful Firestore import.
+    if (job.staged) {
+      try { saveStage([]); }
+      catch { setStage({ key: stagingKey, list: [] }); }
+    }
+    setFailedImports(old => {
+      const next = { ...old };
+      delete next[id];
+      return next;
+    });
+    setHosting(old => old?.id === id ? { ...old, failed: false } : old);
+    return true;
   }
+
+  async function retryImport() {
+    if (!importFailed || busy || !ready) return;
+    setBusy(true);
+    try { await importPicks(activeLeague.id, currentUser); }
+    finally { setBusy(false); }
+  }
+  const retryButton = (
+    <button type="button" disabled={busy || !ready || !importFailed} onClick={retryImport}
+      className="mt-2 block rounded-xl bg-[#c8ff00] px-4 py-3 text-black font-bold disabled:opacity-50">
+      Retry copying picks
+    </button>
+  );
 
   const myMemberRecord = useMemo(
     () =>
@@ -1013,7 +1048,7 @@ export default function App() {
       if (isFirebaseConfigured) {
         if(avatar){user.avatarEmoji=avatar;localStorage.setItem('popculture_2027_avatar_emoji',avatar);setFbUser({...user})}
         const joined = await joinFirestoreLeagueByCode({ code, user });
-        if(!leagues.some(l=>l.id===joined.id)&&await importPicks(joined.id,user)===false) setImportFailed(true)
+        if (!leagues.some(l => l.id === joined.id)) await importPicks(joined.id, user)
         setFbActiveLeagueId(joined.id);
         joinedLeagueName = joined.name || '';
       } else {
@@ -1371,11 +1406,13 @@ export default function App() {
         )}
 
         {activeLeague && (!isFirebaseConfigured || readyLeague===activeLeague.id) && <CatchUp key={activeLeague.id+currentUser.uid} leagueId={activeLeague.id} uid={currentUser.uid} members={members} predictions={predictions} penalty={latePenaltyValue}/>}
-        {importFailed&&<p role="alert">Joined, but copying failed. Original picks are unchanged.</p>}
+        {importFailed && !hosting && <div role="alert" className="mb-4 p-4 rounded-xl bg-amber-400/10">
+          Your league is ready, but copying failed. Original picks are unchanged.{retryButton}
+        </div>}
         {!ready?<p role="status" className="p-6 bg-white/5 rounded-xl">{loadError?'Could not connect. Refresh to retry.':'Loading your leagues…'}</p>:
         <div key={activeTab+':'+activeLeague?.id} id="view-heading" tabIndex={-1} className="outline-none tab-panel-enter">
           {activeTab === 'picks' && (
-            <PredictionBuilder key={currentUser.uid+activeLeague?.id} leagueId={activeLeague?.id} late={late} penalty={latePenaltyValue}
+            <PredictionBuilder isHost={activeLeague?.createdBy === currentUser.uid} key={currentUser.uid+activeLeague?.id} leagueId={activeLeague?.id} late={late} penalty={latePenaltyValue}
               predictions={predictions}
               currentUser={currentUser}
               memberCount={members.length}
@@ -1467,8 +1504,9 @@ export default function App() {
       </main>
       {hosting&&<ModernDialog open title="You’re the host!" onClose={()=>setHosting(null)} subtitle="Settle disputes, adjust late penalties or reopen slips in league settings.">
         <p>{hosting.name} · {hosting.code}</p>
-        {hosting.failed&&<p role="alert">Could not copy picks. Originals are unchanged.</p>}
-        {['Share invite','Copy invite link','Start making predictions'].map((label,i)=><button key={label} className="w-full mt-3 p-3 rounded-xl bg-white/10 text-[#c8ff00]" onClick={async()=>{
+        {hosting.failed&&<p role="alert">Could not copy picks. Originals are unchanged.{retryButton}</p>}
+        {['Share invite','Copy invite link','Start making predictions'].map((label,i)=><button type="button" key={label} disabled={busy}
+          className={`w-full mt-3 p-3 rounded-xl font-bold disabled:opacity-50 ${i === 0 ? 'bg-[#c8ff00] hover:bg-[#d8ff4d] text-black' : 'border border-white/10 bg-white/5 hover:bg-white/10 text-white'}`} onClick={async()=>{
           if(i===2){setHosting(null);switchTab('picks');return}
           const url=location.origin+location.pathname+'?join='+hosting.code
           try{if(!i&&navigator.share)await navigator.share({url,text:currentUser.displayName+' invites you to '+hosting.name+' · PopCulture 2027 · 12 credits. Make your calls!'})

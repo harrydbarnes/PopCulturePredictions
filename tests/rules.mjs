@@ -57,6 +57,7 @@ for (const locked of [false, true]) {
         },
         [m + 'a']: member,
         [m + 'b']: { ...member, uid: 'b', joinedAt: now, lockedInEarly: false },
+        [m + 'c']: { ...member, uid: 'c', joinedAt: new Date(now.getTime() - 49 * 3600000), lockedInEarly: false },
         [p + '1']: pick,
         [p + '2']: pick,
         'recoveryClaims/c': { newUid: 'a' },
@@ -77,6 +78,10 @@ for (const locked of [false, true]) {
     await assertFails(vote(b, ['c']));
     await assertSucceeds(updateDoc(doc(a, m + 'a'), { displayName: 'New' }));
     await assertFails(updateDoc(doc(a, m + 'a'), { joinedAt: serverTimestamp() }));
+    if (locked) {
+      await assertSucceeds(setDoc(doc(b, p + 'within48'), { ...pick, status: 'pending', uid: 'b' }));
+      await assertFails(setDoc(doc(c, p + 'expired'), { ...pick, status: 'pending', uid: 'c' }));
+    }
     await assertSucceeds(updateDoc(doc(a, league), { memberUids: ['a', 'b'] }));
     await (locked ? assertFails : assertSucceeds)(deleteDoc(doc(a, p + '2')));
     const fresh = { ...pick, status: 'pending' };

@@ -277,8 +277,10 @@ export function generateRecoveryCode() {
 export function matchesStatus(p,status,count){
  return status==='all'||(isPredictionVetoed(p,count)?'vetoed':p.status)===status
 }
-export function lateEntrant(member){
- return !member?.lockedInEarly && timestampToMs(member?.joinedAt)>=LOCK_DATE_2027.getTime()
+export function lateEntrant(member, nowMs = Date.now()) {
+  const joined = timestampToMs(member?.joinedAt);
+  return !member?.lockedInEarly && joined >= LOCK_DATE_2027.getTime() &&
+    joined <= nowMs && nowMs <= joined + 48 * 60 * 60 * 1000;
 }
 export function copyable(list,uid,count){
  let left=MAX_SLIP_CREDITS
