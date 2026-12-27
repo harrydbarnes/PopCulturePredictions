@@ -222,7 +222,7 @@ export default function TillIntro({
     if (dialogRef.current?.open) {
       closeTopLayerDialog(dialogRef.current);
     } else {
-      close?.();
+      closeRef.current?.();
     }
     cb?.();
   };
@@ -424,13 +424,13 @@ export default function TillIntro({
             className="onboarding-slide px-1 flex flex-col items-center text-center"
           >
             <div className="h-44 w-full flex flex-col items-center justify-center gap-3 px-1 mb-5">
-              <div className="relative w-full max-w-[275px] p-3.5 rounded-2xl bg-black/45 border border-white/10 text-left">
+              <div className="relative w-full max-w-[290px] p-3.5 rounded-2xl bg-black/45 border border-white/10 text-left">
                 <div className="flex items-center justify-between gap-2 mb-3">
                   <span className="text-xs font-semibold text-slate-100 truncate">
                     &ldquo;A film wins an Oscar&rdquo;
                   </span>
                   {votes >= 2 ? (
-                    <b className="ink-mark ob-veto-stamp shrink-0">VETOED</b>
+                    <b className="ink-mark ob-veto-stamp shrink-0">VETOED · +cr</b>
                   ) : (
                     <span className="shrink-0 text-[10px] font-mono-receipt text-slate-400">
                       {votes === 1 ? '1/2 votes' : 'Voting…'}
@@ -503,10 +503,10 @@ export default function TillIntro({
             <h3 className="font-display text-xl sm:text-2xl font-extrabold text-white leading-tight">
               Keep it bold
             </h3>
-            <p className="text-sm text-slate-300 mt-2 max-w-[270px] leading-relaxed">
+            <p className="text-sm text-slate-300 mt-2 max-w-[285px] leading-relaxed">
               Mates can veto obvious shouts until{' '}
-              <span className="font-bold text-white whitespace-nowrap">5 Jan</span>. Completely
-              unique picks earn{' '}
+              <span className="font-bold text-white whitespace-nowrap">5 Jan</span> (refunded).
+              Completely unique picks earn{' '}
               <span className="font-bold text-amber-300 whitespace-nowrap">+1 pt</span>.
             </p>
           </div>
@@ -601,6 +601,8 @@ export default function TillIntro({
               Next
               <ChevronRight size={15} />
             </button>
+          ) : welcomeLeagueName ? (
+            <span className="w-[68px]" aria-hidden="true" />
           ) : (
             <button
               type="button"
