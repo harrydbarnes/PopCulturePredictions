@@ -423,3 +423,13 @@ dialog.modern-dialog::backdrop {
   .receipt-sheet {max-width:105mm;margin:auto}
   .receipt-sheet li {break-inside:avoid}
 }
+
+.league-panel, .league-panel section, .league-panel .flex > * { min-width:0; overflow-wrap:anywhere }
+.league-panel select { max-width:100% }
+@media(max-width:420px){
+ .league-panel section {padding:14px}
+ .league-panel h3 {font-size:1rem}
+ .league-panel .flex:has(>h3), .league-panel .flex:has(>select){flex-wrap:wrap}
+ .league-panel button {white-space:normal}
+ .league-panel li {padding:8px}
+}

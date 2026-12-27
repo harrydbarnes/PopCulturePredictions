@@ -1,3 +1,5 @@
+import {Outcomes,StatusFilter} from './Outcomes'
+import {matchesStatus} from '../lib/scoring'
 import {Awards} from './Highlights'
 import React, { useEffect, useMemo, useState } from 'react';
 import {
@@ -35,8 +37,6 @@ import {
 } from '../lib/scoring';
 import ModernDialog from './ModernDialog';
 
-const SELF_SCORE_NOTICE_KEY = 'popculture_2027_seen_self_score_notice';
-
 export default function LeagueBoard({
   league,
   leagues = [],
@@ -73,11 +73,11 @@ export default function LeagueBoard({
   const [membershipBusy, setMembershipBusy] = useState(false);
 
   // One-time self-scoring notice for non-host players
-  const [pendingSelfScore, setPendingSelfScore] = useState(null);
+  const [status,setStatus]=useState('all');
 
   useEffect(() => {
     setCategoryFilter('all');
-    setMemberFilter('all');
+    setMemberFilter('all');setStatus('all');
   }, [league?.id]);
 
   const isHost = league?.createdBy === currentUser?.uid;
@@ -134,11 +134,12 @@ export default function LeagueBoard({
 
   const filteredPredictions = useMemo(() => {
     return predictions.filter((p) => {
+      if(!matchesStatus(p,status,memberCount))return false;
       if (categoryFilter !== 'all' && p.category !== categoryFilter) return false;
       if (memberFilter !== 'all' && p.uid !== memberFilter) return false;
       return true;
     });
-  }, [predictions, categoryFilter, memberFilter]);
+  }, [predictions, categoryFilter, memberFilter,status,memberCount]);
 
   const openHostSettings = () => {
     setEditLeagueName(league?.name || '');
@@ -199,62 +200,16 @@ export default function LeagueBoard({
     try {
       await navigator.share({
         title: `Join ${league.name || 'our 2027 Pop Culture League'}`,
-        text: `Drop your 2027 pop culture calls! Invite code: ${league.code}`,
+        text: `${currentUser.displayName} invites you to ${league.name} · PopCulture 2027. 12 credits. Make your predictions! Code: ${league.code}`,
         url: getInviteUrl(),
       });
-    } catch {
-      // User cancelled share sheet
+    } catch (e) {
+      if(e.name!=='AbortError')onNotify?.('Sharing unavailable. Tap Invite Link to copy it.','error')
     }
-  };
-
-  const applyScoreAction = (pred, patch) => {
-    onUpdatePrediction(pred.id, patch);
-  };
-
-  const guardSelfScore = (pred, patch) => {
-    const isSelfNonHost = !isHost && pred.uid === currentUser.uid;
-    if (isSelfNonHost) {
-      let seen = false;
-      try {
-        seen = localStorage.getItem(SELF_SCORE_NOTICE_KEY) === '1';
-      } catch {
-        seen = false;
-      }
-      if (!seen) {
-        setPendingSelfScore({ pred, patch });
-        return;
-      }
-    }
-    applyScoreAction(pred, patch);
-  };
-
-  const confirmSelfScoreNotice = () => {
-    try {
-      localStorage.setItem(SELF_SCORE_NOTICE_KEY, '1');
-    } catch {
-      // Ignore storage errors
-    }
-    if (pendingSelfScore) {
-      applyScoreAction(pendingSelfScore.pred, pendingSelfScore.patch);
-      setPendingSelfScore(null);
-    }
-  };
-
-  const cycleStatus = (pred, nextStatus) => {
-    guardSelfScore(pred, {
-      status: nextStatus,
-      loneWolf: nextStatus === 'hit' ? pred.loneWolf : false,
-    });
-  };
-
-  const toggleLoneWolf = (pred) => {
-    if (pred.status !== 'hit') return;
-    if (!pred.loneWolf && !window.confirm('Completely unique hit? If anyone predicted the same outcome, even with different wording or extra details, it does not qualify. Claim +1?')) return;
-    guardSelfScore(pred, { loneWolf: !pred.loneWolf });
   };
 
   return (
-    <div className="space-y-6">
+    <div className="league-panel space-y-6">
       {/* League Header Banner */}
       <section className="squircle bg-gradient-to-r from-[#161627] via-[#1b142c] to-[#121a2a] border border-white/10 p-6 flex flex-wrap items-center justify-between gap-4">
         <div className="min-w-0">
@@ -403,7 +358,7 @@ export default function LeagueBoard({
                   <span className="font-bold text-amber-300">Lone Wolf (+1 pt):</span> Only for a completely unique hit. Similar calls about the same outcome, even with extra details, do not qualify. The host decides disputes.
                 </p>
                 <p>
-                  <span className="font-bold text-rose-300">Too Obvious veto:</span> A majority of other players can veto an unscored pick up to 5 Jan 2027 (0 pts, credits refunded). After 1 Jan, you get a 5-day grace window to replace it free.
+                  <span className="font-bold text-rose-300">Too Obvious veto:</span> A majority of other players can veto an pick, even if scored, up to 5 Jan 2027 (0 pts, credits refunded). After 1 Jan, you get a 5-day grace window to replace it free.
                 </p>
                 <p>
                   <span className="font-bold text-slate-100">
@@ -552,6 +507,7 @@ export default function LeagueBoard({
             </p>
           )}
 
+          <StatusFilter value={status} onChange={setStatus}/>
           {filteredPredictions.length === 0 ? (
             <p className="text-sm text-slate-400 text-center py-8">
               No predictions match this filter yet.
@@ -565,7 +521,7 @@ export default function LeagueBoard({
                 const vetoUids = Array.isArray(pred.vetoUids) ? pred.vetoUids : [];
                 const hasVotedVeto = vetoUids.includes(currentUser.uid);
                 const vetoed = isPredictionVetoed(pred, memberCount);
-                const canVoteVeto = !isAuthor && memberCount > 1 && isVetoWindowOpen(pred);
+                const canVoteVeto = !vetoed && !isAuthor && memberCount > 1 && isVetoWindowOpen(pred);
                 const earned = getPredictionPoints(pred, memberCount);
                 const displayAuthor = memberNameByUid.get(pred.uid) || pred.authorName;
 
@@ -641,61 +597,7 @@ export default function LeagueBoard({
                     {/* Scoring & Veto Action Bar */}
                     {((canScore && !vetoed) || canVoteVeto) && (
                       <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-white/5">
-                        {canScore && !vetoed && (
-                          <>
-                            <span className="text-[11px] uppercase tracking-wider text-slate-500 mr-1">
-                              Outcome:
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => cycleStatus(pred, 'hit')}
-                              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold transition-colors ${
-                                pred.status === 'hit'
-                                  ? 'bg-emerald-500 text-black'
-                                  : 'bg-white/5 text-slate-300 hover:bg-emerald-500/20'
-                              }`}
-                            >
-                              <CheckCircle2 size={13} /> Hit
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => cycleStatus(pred, 'missed')}
-                              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold transition-colors ${
-                                pred.status === 'missed'
-                                  ? 'bg-rose-500 text-white'
-                                  : 'bg-white/5 text-slate-300 hover:bg-rose-500/20'
-                              }`}
-                            >
-                              <XCircle size={13} /> Missed
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => cycleStatus(pred, 'pending')}
-                              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold transition-colors ${
-                                pred.status === 'pending'
-                                  ? 'bg-slate-200 text-black'
-                                  : 'bg-white/5 text-slate-300 hover:bg-white/10'
-                              }`}
-                            >
-                              <Clock size={13} /> Pending
-                            </button>
-
-                            {pred.status === 'hit' && (
-                              <button
-                                type="button"
-                                onClick={() => toggleLoneWolf(pred)}
-                                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold transition-colors ${
-                                  pred.loneWolf
-                                    ? 'bg-amber-400 text-black'
-                                    : 'bg-white/5 text-amber-300 border border-amber-400/30 hover:bg-amber-400/15'
-                                }`}
-                              >
-                                <Flame size={13} /> Lone Wolf +1
-                              </button>
-                            )}
-                          </>
-                        )}
-
+                        {canScore&&!vetoed&&<Outcomes pred={pred} update={onUpdatePrediction}/>}
                         {canVoteVeto && (
                           <button
                             type="button"
@@ -714,7 +616,7 @@ export default function LeagueBoard({
                             {vetoed
                               ? 'Vetoed'
                               : hasVotedVeto
-                              ? 'Veto voted'
+                              ? 'You voted'
                               : 'Too Obvious'}
                             <span className="font-mono-receipt text-[11px] opacity-80">
                               ({vetoUids.length}/{vetoThreshold})
@@ -912,35 +814,6 @@ export default function LeagueBoard({
         </div>
       </ModernDialog>
 
-      {/* One-time Self-Scoring Notice Modal */}
-      <ModernDialog
-        open={Boolean(pendingSelfScore)}
-        onClose={() => setPendingSelfScore(null)}
-        title="Heads up — honour system!"
-        subtitle="A quick note before you mark your own prediction."
-      >
-        <div className="space-y-4">
-          <p className="text-sm text-slate-300 leading-relaxed">
-            You can mark your own picks as <span className="font-bold text-white">Hit</span>, <span className="font-bold text-white">Missed</span>, or <span className="font-bold text-amber-300">Lone Wolf (+1 for a completely unique hit)</span>, and your league host can override any outcome if it gets a bit cheeky.
-          </p>
-          <div className="flex items-center gap-2.5">
-            <button
-              type="button"
-              onClick={() => setPendingSelfScore(null)}
-              className="flex-1 min-h-[44px] px-4 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-200 font-bold text-sm"
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              onClick={confirmSelfScoreNotice}
-              className="flex-1 min-h-[44px] px-4 py-2.5 rounded-xl bg-[#c8ff00] hover:bg-[#d8ff4d] text-black font-display font-extrabold text-sm"
-            >
-              Got it, mark it
-            </button>
-          </div>
-        </div>
-      </ModernDialog>
     </div>
   );
 }

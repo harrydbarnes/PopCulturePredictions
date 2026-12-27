@@ -35,6 +35,7 @@ export function highlights(members, picks, penalty) {
     ['The Lone Wolf', 'wolves', 'unique hits'],
     ['All Talk', 'unearned', 'points pending'],
   ].flatMap(([title, key, label]) => {
+    if(key==='unearned'&&!rows.some(m=>m.hits||m.missed))return []
     const value = Math.max(0, ...rows.map((m) => m[key]));
     return value ? [{ title, label, value, winners: rows.filter((m) => m[key] === value) }] : [];
   });

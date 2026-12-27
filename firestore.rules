@@ -196,13 +196,15 @@ service cloud.firestore {
              request.resource.data.memberUids.hasAll(resource.data.memberUids.removeAll([request.auth.uid]));
     }
 
-    function isRecoveredHostLeagueUpdate() {
-      return isRecoveredOwner(resource.data.createdBy) &&
-             request.resource.data.diff(resource.data).affectedKeys().hasOnly(['createdBy', 'memberUids']) &&
-             request.resource.data.createdBy == request.auth.uid &&
-             request.auth.uid in request.resource.data.memberUids &&
-             request.resource.data.memberUids.size() <= resource.data.memberUids.size() + 1 &&
-             request.resource.data.memberUids.hasAll(resource.data.memberUids.removeAll([resource.data.createdBy]));
+    function isRecoveredMemberLeagueUpdate() {
+      let before = resource.data.memberUids;
+      let after = request.resource.data.memberUids;
+      let removed = before.removeAll(after);
+      return removed.size() == 1 && isRecoveredOwner(removed[0]) &&
+        after.toSet() == before.removeAll(removed).concat([request.auth.uid]).toSet() &&
+        after.size() == after.toSet().size() &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberUids','createdBy']) &&
+        request.resource.data.createdBy == (resource.data.createdBy == removed[0] ? request.auth.uid : resource.data.createdBy);
     }
 
     function isValidMember(data, uid) {
@@ -228,7 +230,7 @@ service cloud.firestore {
     }
 
     function isValidPrediction(data) {
-      return hasOnlyAllowedFields(['uid', 'authorName', 'text', 'category', 'emoji', 'tier', 'status', 'loneWolf', 'vetoUids', 'vetoedAt', 'reactions', 'createdAt', 'updatedAt']) &&
+      return hasOnlyAllowedFields(['uid', 'authorName', 'text', 'category', 'emoji', 'tier', 'status', 'loneWolf', 'vetoUids', 'vetoedAt', 'refunds', 'reactions', 'createdAt', 'updatedAt']) &&
              hasRequiredFields(['uid', 'authorName', 'text', 'category', 'emoji', 'tier', 'status', 'loneWolf', 'createdAt', 'updatedAt']) &&
              isValidString(data.uid, 1, 128) &&
              isValidString(data.authorName, 1, 40) &&
@@ -259,13 +261,14 @@ service cloud.firestore {
                            oldVetoes.hasAll(newVetoes);
       return isLeagueMember(leagueId) &&
              request.time < timestamp.date(2027, 1, 6) &&
-             resource.data.status == 'pending' &&
+             resource.data.get('vetoedAt',null) == null &&
+             oldVetoes.size()*2 <= getLeague(leagueId).memberUids.size()-1 &&
              request.auth.uid != resource.data.uid &&
              affected.hasOnly(['vetoUids', 'vetoedAt', 'updatedAt']) &&
              ('vetoUids' in request.resource.data) &&
-             (!('vetoedAt' in affected) ||
-              request.resource.data.vetoedAt == null ||
-              request.resource.data.vetoedAt == request.time) &&
+             (newVetoes.size()*2 > getLeague(leagueId).memberUids.size()-1
+                ? request.resource.data.get('vetoedAt',null) == request.time
+                : request.resource.data.get('vetoedAt',null) == null) &&
              (isAddingSelf || isRemovingSelf);
     }
 
@@ -349,7 +352,7 @@ service cloud.firestore {
                        (
                          (areImmutableFieldsUnchanged(['createdBy']) &&
                           (isHostLeagueUpdate() || isSelfJoinLeagueUpdate() || isSelfLeaveLeagueUpdate())) ||
-                         isRecoveredHostLeagueUpdate()
+                         isRecoveredMemberLeagueUpdate()
                        );
 
       // Only the league creator/host can delete the league.
@@ -383,12 +386,42 @@ service cloud.firestore {
       // -------------------------------------------------------------
       // Predictions Subcollection
       // -------------------------------------------------------------
+      function cost(tier) {
+        return tier == 'safe' ? 1 : (tier == 'bold' ? 2 : 3);
+      }
+      // One immutable use per refunded credit, written atomically with its replacement.
+      match /refundUses/{token} {
+        function validUse(d) {
+          let original = get(/databases/$(database)/documents/leagues/$(leagueId)/predictions/$(d.source)).data;
+          let replacement = getAfter(/databases/$(database)/documents/leagues/$(leagueId)/predictions/$(d.pick)).data;
+          return original.uid == request.auth.uid && replacement.uid == request.auth.uid &&
+            original.vetoedAt is timestamp && request.time < original.vetoedAt + duration.value(5,'d') &&
+            d.slot is int && d.slot >= 0 && d.slot < cost(original.tier) &&
+            token == d.source + '_' + string(d.slot) && token in replacement.refunds;
+        }
+        allow create: if isLeagueMember(leagueId) && validUse(request.resource.data);
+      }
       match /predictions/{predictionId} {
+        function used(token) {
+          let path = /databases/$(database)/documents/leagues/$(leagueId)/refundUses/$(token);
+          return !exists(path) && getAfter(path).data.pick == predictionId;
+        }
+        function replacement(p) {
+          let tokens = p.get('refunds',[]);
+          return tokens is list && tokens.size() == cost(p.tier) && tokens.toSet().size() == tokens.size() &&
+            used(tokens[0]) && (tokens.size()<2 || used(tokens[1])) && (tokens.size()<3 || used(tokens[2]));
+        }
+        function lateEntry() {
+          let m = get(/databases/$(database)/documents/leagues/$(leagueId)/members/$(request.auth.uid)).data;
+          return m.joinedAt >= timestamp.date(2027,1,1) && !m.lockedInEarly;
+        }
         // Only league members can read predictions in the league.
         allow read: if isLeagueMember(leagueId);
 
         // League members can create their own predictions starting as 'pending', loneWolf == false, empty vetoUids, null/omitted vetoedAt, and empty reactions.
         allow create: if isLeagueMember(leagueId) &&
+                         (request.time < timestamp.date(2027,1,1) || getLeague(leagueId).get('unlocked',false) ||
+                          lateEntry() || replacement(request.resource.data)) &&
                          isValidPrediction(request.resource.data) &&
                          request.resource.data.uid == request.auth.uid &&
                          request.resource.data.status == 'pending' &&
@@ -400,7 +433,7 @@ service cloud.firestore {
         // Author can update status, loneWolf, and updatedAt anytime (self-scoring honour system),
         // and can edit text, category, emoji, tier only before 2027-01-01 UTC or when the league is unlocked.
         // League host can update status, loneWolf, and updatedAt.
-        // Non-author league members can toggle their own UID in vetoUids + vetoedAt (null or request.time) + updatedAt while pending and before 2027-01-06 UTC.
+        // Non-author league members can toggle their own UID in vetoUids + vetoedAt (null or request.time) + updatedAt before 2027-01-06 UTC.
         // Any league member can update reactions + updatedAt.
         // Verified recovered owner (who is a league member) can migrate uid in-place + updatedAt.
         allow update: if isValidPrediction(request.resource.data) &&
@@ -428,7 +461,8 @@ service cloud.firestore {
                          );
 
         // Author (if still a league member) or league host can delete a prediction.
-        allow delete: if (isDocOwner() && isLeagueMember(leagueId)) || isLeagueHost(leagueId);
+        allow delete: if isLeagueHost(leagueId) || (isDocOwner() && isLeagueMember(leagueId) &&
+          (request.time < timestamp.date(2027,1,1) || getLeague(leagueId).get('unlocked',false)));
       }
     }
   }
