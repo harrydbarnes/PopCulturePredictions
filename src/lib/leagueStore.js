@@ -15,6 +15,7 @@ import {
   arrayRemove,
   serverTimestamp,
 } from 'firebase/firestore';
+import { recordChange } from './activity';
 import { db, ensureSignedIn, isFirebaseConfigured } from './firebase';
 import { getVetoThreshold, generateLeagueCode, generateRecoveryCode, isBefore2027Lock } from './scoring';
 
@@ -338,10 +339,17 @@ export async function addFirestorePrediction(leagueId, prediction, refunds=[]) {
   return ref
 }
 
-export async function updateFirestorePrediction(leagueId, predictionId, patch) {
-  return updateDoc(doc(db, 'leagues', leagueId, 'predictions', predictionId), {
-    ...patch,
-    updatedAt: serverTimestamp(),
+export async function updateFirestorePrediction(leagueId, predictionId, patch, uid) {
+  const ref = doc(db, 'leagues', leagueId, 'predictions', predictionId);
+  return runTransaction(db, async tx => {
+    const snap = await tx.get(ref);
+    if (!snap.exists()) throw new Error('Pick no longer exists');
+    const before = snap.data();
+    if (Object.keys(patch).every(key => patch[key] === before[key])) return;
+    tx.update(ref, {
+      ...recordChange(before, patch, uid, serverTimestamp()),
+      updatedAt: serverTimestamp(),
+    });
   });
 }
 

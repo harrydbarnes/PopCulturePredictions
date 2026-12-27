@@ -15,7 +15,9 @@ import {
 } from 'lucide-react';
 import {copyIntoLeague} from './lib/leagueStore'
 import {copyable,lateEntrant,CONFIDENCE_TIERS,getUsedCredits} from './lib/scoring'
-import {CatchUp} from './components/Highlights'
+import {CatchUp, HitStamp} from './components/Activity'
+import {useVisit} from './components/useVisit'
+import {recordChange} from './lib/activity'
 import PredictionBuilder from './components/PredictionBuilder';
 import ModernDialog from './components/ModernDialog';
 import { isFirebaseConfigured } from './lib/firebase';
@@ -57,7 +59,7 @@ const LeagueBoard = lazy(() => import('./components/LeagueBoard'));
 const ReceiptShareCard = lazy(() => import('./components/ReceiptShareCard'));
 const OnboardingStoryModal = lazy(() => import('./components/OnboardingStoryModal'));
 
-const RECOVERY_NUDGE_KEY = 'popculture_2027_dismissed_recovery_nudge';
+const RECOVERY_NUDGE_KEY = 'pc27:saved-code:v2:';
 const ONBOARDING_SEEN_KEY = 'popculture_2027_seen_onboarding_v1';
 
 const AVATAR_CHOICES = [
@@ -134,13 +136,7 @@ export default function App() {
   const [fbPredictions, setFbPredictions] = useState([]);
   const [recoveryCode, setRecoveryCode] = useState(() => getSavedRecoveryCode());
   const [copiedRecovery, setCopiedRecovery] = useState(false);
-  const [recoveryNudgeDismissed, setRecoveryNudgeDismissed] = useState(() => {
-    try {
-      return localStorage.getItem(RECOVERY_NUDGE_KEY) === '1';
-    } catch {
-      return false;
-    }
-  });
+  const [savedFor,setSavedFor]=useState(null)
   const [countdown, setCountdown] = useState(() => get2027Countdown());
   const [headerHidden, setHeaderHidden] = useState(false);
   const headerRef = useRef(null);
@@ -272,6 +268,7 @@ export default function App() {
   const [joinLeagueOpen, setJoinLeagueOpen] = useState(() =>
     Boolean(inviteCode())
   );
+  const [inviteStep,setInviteStep] = useState(() => inviteCode() ? 'welcome' : 'form');
   const pendingInviteRef = useRef(
     Boolean(inviteCode())
   );
@@ -324,7 +321,7 @@ export default function App() {
   const [joinCode, setJoinCode] = useState(
     () => inviteCode()?.toUpperCase() || ''
   );
-  useEffect(()=>{if(!joinLeagueOpen&&!createLeagueOpen){setCopy(true);setEditCode(false)}},[joinLeagueOpen,createLeagueOpen])
+  useEffect(()=>{if(!joinLeagueOpen&&!createLeagueOpen){setInviteStep('form');setCopy(true);setEditCode(false)}},[joinLeagueOpen,createLeagueOpen])
   const [restoreCodeInput, setRestoreCodeInput] = useState('');
   const [restoring, setRestoring] = useState(false);
   const [dialogError, setDialogError] = useState('');
@@ -459,7 +456,7 @@ export default function App() {
           );
         })
         .catch(() => {
-          if (!cancelled) setJoinPreview({ status: 'idle', league: null });
+          if (!cancelled) setJoinPreview({ status: 'error', league: null });
         });
     }, 250);
     return () => {
@@ -558,6 +555,10 @@ export default function App() {
   );
 
   const latePenaltyValue = getLeagueLatePenalty(activeLeague);
+  const visit = useVisit(activeLeague?.id,currentUser.uid,members,predictions,latePenaltyValue,ready && !joinLeagueOpen);
+  const [jump,setJump] = useState(null);
+  const welcome = inviteStep === 'welcome' && !['not-found','error'].includes(joinPreview.status);
+  const matched = joinPreview.status === 'found' && joinPreview.league;
   const isEffectivelyLocked = countdown.locked && !activeLeague?.unlocked;
   const vetoGrace=getVetoGraceInfo(predictions,currentUser.uid,members.length,Math.max(clock,Date.now()))
   const late=isEffectivelyLocked && lateEntrant(myMemberRecord)
@@ -569,13 +570,17 @@ export default function App() {
   },[ready,activeLeague,joinLeagueOpen,isEffectivelyLocked,vetoGrace.active,late])
 
   const handleDismissRecoveryNudge = useCallback(() => {
-    setRecoveryNudgeDismissed(true);
+    setSavedFor(currentUser.uid);
     try {
-      localStorage.setItem(RECOVERY_NUDGE_KEY, '1');
+      localStorage.setItem(RECOVERY_NUDGE_KEY+currentUser.uid, '1');
     } catch {
       // Ignore storage errors
     }
-  }, []);
+  }, [currentUser.uid]);
+  const savedCode = useMemo(()=>{
+    if(savedFor===currentUser.uid)return true
+    try{return localStorage.getItem(RECOVERY_NUDGE_KEY+currentUser.uid)==='1'}catch{return false}
+  },[savedFor,currentUser.uid])
 
   const switchTab = (nextTab, options = {}) => {
     if (nextTab === activeTab && !options.scrollTargetSelector) return;
@@ -686,11 +691,16 @@ export default function App() {
   const handleUpdatePrediction = async (predictionId, patch) => {
     if (!activeLeague){saveStage(predictions.map(p=>p.id===predictionId?{...p,...patch}:p));return true}
     const stamp = () => {
-      const label=patch.status==='hit'?'CALLED IT':patch.status==='missed'?'AGED BADLY':patch.loneWolf?'LONE WOLF +1':''
+      const pick=predictions.find(p=>p.id===predictionId)
+      if(patch.status==='hit' && pick && pick.status!=='hit'){
+        showToast(<HitStamp tier={CONFIDENCE_TIERS[pick.tier] || CONFIDENCE_TIERS.safe}/>, 'stamp')
+        return
+      }
+      const label=patch.status==='missed'?'AGED BADLY':patch.loneWolf?'LONE WOLF +1':''
       if(label)showToast(<span className="ink-mark">{label}</span>, 'stamp')
     }
     if (isFirebaseConfigured) {
-      try{await updateFirestorePrediction(activeLeague.id, predictionId, patch)}catch{showToast('Save failed. Please retry.','error');return false}
+      try{await updateFirestorePrediction(activeLeague.id, predictionId, patch,currentUser.uid)}catch{showToast('Save failed. Please retry.','error');return false}
       stamp();
       return;
     }
@@ -701,7 +711,7 @@ export default function App() {
       predictionsByLeague: {
         ...prev.predictionsByLeague,
         [activeLeague.id]: (prev.predictionsByLeague[activeLeague.id] || []).map((p) =>
-          p.id === predictionId ? { ...p, ...patch } : p
+          p.id === predictionId ? { ...p, ...recordChange(p,patch,currentUser.uid,Date.now()) } : p
         ),
       },
     }));
@@ -1405,22 +1415,27 @@ export default function App() {
           </div>
         )}
 
-        {activeLeague && (!isFirebaseConfigured || readyLeague===activeLeague.id) && <CatchUp key={activeLeague.id+currentUser.uid} leagueId={activeLeague.id} uid={currentUser.uid} members={members} predictions={predictions} penalty={latePenaltyValue}/>}
+        {ready && activeLeague && <CatchUp key={visit.key+visit.time} uid={currentUser.uid}
+          items={visit.items.filter(item=>!item.p||predictions.some(p=>p.id===item.p.id))}
+          members={members} onJump={target=>{
+            setJump({target,league:activeLeague.id})
+            if(activeTab!=='league')switchTab('league')
+          }}/>}
         {importFailed && !hosting && <div role="alert" className="mb-4 p-4 rounded-xl bg-amber-400/10">
           Your league is ready, but copying failed. Original picks are unchanged.{retryButton}
         </div>}
         {!ready?<p role="status" className="p-6 bg-white/5 rounded-xl">{loadError?'Could not connect. Refresh to retry.':'Loading your leagues…'}</p>:
         <div key={activeTab+':'+activeLeague?.id} id="view-heading" tabIndex={-1} className="outline-none tab-panel-enter">
           {activeTab === 'picks' && (
-            <PredictionBuilder isHost={activeLeague?.createdBy === currentUser.uid} key={currentUser.uid+activeLeague?.id} leagueId={activeLeague?.id} late={late} penalty={latePenaltyValue}
+            <PredictionBuilder members={members} isHost={activeLeague?.createdBy === currentUser.uid} key={currentUser.uid+activeLeague?.id} leagueId={activeLeague?.id} late={late} penalty={latePenaltyValue}
               predictions={predictions}
               currentUser={currentUser}
               memberCount={members.length}
               leagueName={activeLeague?.name || ''}
               isLocked={isEffectivelyLocked && !!activeLeague}
               vetoGrace={vetoGrace}
-              showRecoveryNudge={isFirebaseConfigured && !recoveryNudgeDismissed && Boolean(recoveryCode)}
-              onOpenProfile={openProfileDialog}
+              showRecoveryNudge={isFirebaseConfigured && !savedCode && Boolean(recoveryCode)}
+              recoveryCode={recoveryCode} onCopyCode={handleCopyRecoveryCode} copiedCode={copiedRecovery}
               onDismissRecoveryNudge={handleDismissRecoveryNudge}
               onAddPrediction={handleAddPrediction}
               onEditPrediction={handleUpdatePrediction}
@@ -1441,6 +1456,9 @@ export default function App() {
               }
             >
               <LeagueBoard
+                previousRanks={visit.ranks}
+                jump={jump?.league===activeLeague?.id ? jump : null}
+                onJumpDone={()=>setJump(null)}
                 league={activeLeague}
                 leagues={leagues}
                 onSelectLeague={handleSelectLeague}
@@ -1570,36 +1588,29 @@ export default function App() {
       <ModernDialog
         open={joinLeagueOpen}
         onClose={handleJoinDialogClose}
-        title={
-          joinPreview.status === 'found' && joinPreview.league?.name
-            ? `Join ${joinPreview.league.name}`
-            : 'Join a 2027 League'
-        }
-        subtitle={
-          joinPreview.status === 'found'
-            ? 'Drop your name below to hop straight into the league.'
-            : 'Enter your name and the 6-character invite code from your league host.'
-        }
+        title={welcome ? 'You’re invited' : matched ? 'Your player card' : 'Join a league'}
+        subtitle={!welcome && matched ? 'Choose how you’ll appear in '+matched.name+'.' : undefined}
       >
-        <form onSubmit={handleJoinLeague} className="space-y-4">
-          {joinPreview.status === 'found' && joinPreview.league && (
-            <div className="p-3.5 rounded-xl bg-[#c8ff00]/10 border border-[#c8ff00]/35 flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <p className="text-[11px] font-mono-receipt uppercase tracking-wider text-[#c8ff00] font-bold">
-                  Invite matched
-                </p>
-                <p className="text-sm font-bold text-white truncate">
-                  {joinPreview.league.name}
-                </p>
-              </div>
-              <span className="shrink-0 px-2.5 py-1 rounded-full bg-black/40 border border-white/10 text-[11px] font-mono-receipt font-bold text-slate-200 whitespace-nowrap">
-                {Array.isArray(joinPreview.league.memberUids) ? joinPreview.league.memberUids.length : 1}{' '}
-                {(Array.isArray(joinPreview.league.memberUids) ? joinPreview.league.memberUids.length : 1) === 1
-                  ? 'player'
-                  : 'players'}
-              </span>
+        {welcome ? <div className="text-center">
+          <div className="invite-ticket text-left">
+            <div className="font-mono-receipt text-xs font-bold tracking-widest">POPCULTURE / 2027</div>
+            <p className="font-display text-2xl font-extrabold leading-tight my-4 break-words">{matched ? matched.name : 'Opening your invite…'}</p>
+            <div className="flex justify-between border-t border-dashed border-black/50 pt-3 text-xs font-mono-receipt font-bold">
+              <span>ADMIT ONE</span><span>12 CREDITS</span>
             </div>
-          )}
+          </div>
+          <p className="mt-5 text-lg font-bold">What will happen in 2027?</p>
+          <p className="my-3 text-sm leading-relaxed text-slate-300">Make your predictions with 12 credits. Bolder calls earn more if you’re right. Beat your mates on points to win.</p>
+          {matched && !isBefore2027Lock() && !matched.unlocked &&
+           <p className="text-sm text-amber-200 mb-3">Late entry · 48 hours to make your picks · {getLeagueLatePenalty(matched)} pts overall</p>}
+          <button type="button" disabled={!matched || !ready} className="w-full rounded-xl bg-[#c8ff00] text-black py-3 font-display font-bold disabled:opacity-50"
+            onClick={()=>{setInviteStep('form');requestAnimationFrame(()=>document.getElementById('join-display-name')?.focus())}}>
+            {matched ? 'Choose my name' : 'Checking invite…'}
+          </button>
+          <button type="button" className="mt-2 text-sm p-3 text-slate-300 underline" onClick={()=>setRestoreOpen(true)}>Already played? Restore your account</button>
+          {loadError && <p role="alert">Couldn’t connect. Refresh to retry.</p>}
+        </div> : <form onSubmit={handleJoinLeague} className="space-y-4">
+          {joinPreview.status==='error' && <p role="alert">We couldn’t check this invite. Check your connection and try joining again.</p>}
           {joinPreview.status === 'not-found' && joinCode.trim().length >= 6 && (
             <p className="text-xs text-amber-300 bg-amber-500/10 border border-amber-400/30 rounded-xl px-3 py-2">
               Couldn&apos;t find a league with code <span className="font-mono-receipt font-bold">{joinCode.trim().toUpperCase()}</span>. Double-check for typos.
@@ -1621,7 +1632,7 @@ export default function App() {
               className="w-full px-4 py-2.5 rounded-xl bg-black/40 border border-white/15 text-base sm:text-sm text-white focus:outline-none focus:border-[#c8ff00]"
             />
           </div>
-          <label className="block">Avatar <select className="bg-black p-2 rounded-xl" value={avatar||currentUser.avatarEmoji} onChange={e=>setAvatar(e.target.value)}>{AVATAR_CHOICES.map(a=><option key={a} value={a}>{a} {AVATAR_LABELS[a]}</option>)}</select></label>
+          <label className="block text-sm text-slate-300">Avatar <select className="block w-full mt-2 bg-[#09090f] text-white p-3 border border-white/15 rounded-xl" value={avatar||currentUser.avatarEmoji} onChange={e=>setAvatar(e.target.value)}>{AVATAR_CHOICES.map(a=><option key={a} value={a}>{a} {AVATAR_LABELS[a]}</option>)}</select></label>
           <button type="button" className="text-sm underline" onClick={()=>setRestoreOpen(true)}>Already played? Restore your account</button>
           {joinPreview.status==='found'&&!editCode?<button type="button" className="block text-sm" onClick={()=>setEditCode(true)}>Use a different code</button>:<div>
             <label htmlFor="league-code"  className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
@@ -1651,7 +1662,7 @@ export default function App() {
               ? `Join ${joinPreview.league.name}`
               : 'Join League'}
           </button>
-        </form>
+        </form>}
       </ModernDialog>
 
       {/* Profile Dialog */}

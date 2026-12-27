@@ -230,7 +230,7 @@ service cloud.firestore {
     }
 
     function isValidPrediction(data) {
-      return hasOnlyAllowedFields(['uid', 'authorName', 'text', 'category', 'emoji', 'tier', 'status', 'loneWolf', 'vetoUids', 'vetoedAt', 'refunds', 'reactions', 'createdAt', 'updatedAt']) &&
+      return hasOnlyAllowedFields(['uid', 'authorName', 'text', 'category', 'emoji', 'tier', 'status', 'loneWolf', 'vetoUids', 'vetoedAt', 'refunds', 'history', 'lastChange', 'reactions', 'createdAt', 'updatedAt']) &&
              hasRequiredFields(['uid', 'authorName', 'text', 'category', 'emoji', 'tier', 'status', 'loneWolf', 'createdAt', 'updatedAt']) &&
              isValidString(data.uid, 1, 128) &&
              isValidString(data.authorName, 1, 40) &&
@@ -425,11 +425,25 @@ service cloud.firestore {
                           lateEntry() || replacement(request.resource.data)) &&
                          isValidPrediction(request.resource.data) &&
                          request.resource.data.uid == request.auth.uid &&
+                         !request.resource.data.keys().hasAny(['history','lastChange']) &&
                          request.resource.data.status == 'pending' &&
                          request.resource.data.loneWolf == false &&
                          (!('vetoUids' in request.resource.data) || request.resource.data.vetoUids.size() == 0) &&
                          (!('vetoedAt' in request.resource.data) || request.resource.data.vetoedAt == null) &&
                          (!('reactions' in request.resource.data) || request.resource.data.reactions.size() == 0);
+
+        // Existing clients may omit both fields. A new entry must preserve the exact prior log.
+        function validHistory() {
+          let before = resource.data;
+          let after = request.resource.data;
+          let event = after.lastChange;
+          let prior = before.get('history', []);
+          let edited = after.diff(before).affectedKeys().hasAny(['text', 'category', 'emoji', 'tier']);
+          return after.history == ('lastChange' in before ? prior.concat([before.lastChange]) : prior) &&
+            event == {'by': request.auth.uid, 'at': request.time, 'status': after.status,
+                      'loneWolf': after.loneWolf, 'kind': edited ? 'edit' : 'result'} &&
+            (edited || after.status != before.status || after.loneWolf != before.loneWolf);
+        }
 
         // Author can update status, loneWolf, and updatedAt anytime (self-scoring honour system),
         // and can edit text, category, emoji, tier only before 2027-01-01 UTC or when the league is unlocked.
@@ -437,29 +451,23 @@ service cloud.firestore {
         // Non-author league members can toggle their own UID in vetoUids + vetoedAt (null or request.time) + updatedAt before 2027-01-06 UTC.
         // Any league member can update reactions + updatedAt.
         // Verified recovered owner (who is a league member) can migrate uid in-place + updatedAt.
-        allow update: if isValidPrediction(request.resource.data) &&
-                         areImmutableFieldsUnchanged(['createdAt']) &&
-                         (
-                           (areImmutableFieldsUnchanged(['uid']) &&
-                            (
-                              (isDocOwner() &&
-                               isLeagueMember(leagueId) &&
-                               (
-                                 request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'loneWolf', 'updatedAt']) ||
-                                 ((request.time < timestamp.date(2027, 1, 1) ||
-                                   getLeague(leagueId).get('unlocked', false) == true) &&
-                                  request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text', 'category', 'emoji', 'tier', 'status', 'loneWolf', 'updatedAt']))
-                               )) ||
-                              (isLeagueHost(leagueId) &&
-                               request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'loneWolf', 'updatedAt'])) ||
-                              isValidVetoUpdate(leagueId) ||
-                              isValidReactionUpdate(leagueId)
-                            )) ||
-                           (isRecoveredOwner(resource.data.uid) &&
-                            isLeagueMember(leagueId) &&
-                            request.resource.data.uid == request.auth.uid &&
-                            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['uid', 'updatedAt']))
-                         );
+        function permittedChange() {
+          let fields = request.resource.data.diff(resource.data).affectedKeys();
+          let author = isDocOwner() && isLeagueMember(leagueId);
+          return fields.hasAny(['uid'])
+            ? fields.hasOnly(['uid', 'updatedAt']) && isLeagueMember(leagueId) &&
+              request.resource.data.uid == request.auth.uid && isRecoveredOwner(resource.data.uid)
+            : fields.hasAny(['vetoUids', 'vetoedAt']) ? isValidVetoUpdate(leagueId)
+            : fields.hasAny(['reactions']) ? isValidReactionUpdate(leagueId)
+            : (!fields.hasAny(['history', 'lastChange']) || validHistory()) &&
+              (fields.hasOnly(['status', 'loneWolf', 'updatedAt', 'history', 'lastChange'])
+                ? author || isLeagueHost(leagueId)
+                : author && fields.hasOnly(['text', 'category', 'emoji', 'tier', 'status', 'loneWolf',
+                                            'updatedAt', 'history', 'lastChange']) &&
+                  (request.time < timestamp.date(2027, 1, 1) || getLeague(leagueId).get('unlocked', false)));
+        }
+        allow update: if isAuthenticated() && isValidPrediction(request.resource.data) &&
+                         areImmutableFieldsUnchanged(['createdAt']) && permittedChange();
 
         // Author (if still a league member) or league host can delete a prediction.
         allow delete: if isLeagueHost(leagueId) || (isDocOwner() && isLeagueMember(leagueId) &&

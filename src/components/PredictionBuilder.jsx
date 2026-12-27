@@ -1,3 +1,4 @@
+import {History} from './Activity'
 import {Outcomes,StatusFilter} from './Outcomes'
 import {matchesStatus} from '../lib/scoring'
 import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
@@ -38,13 +39,13 @@ export default function PredictionBuilder({
   isLocked = false,
   vetoGrace = { active: false, days: 0, hours: 0 },
   showRecoveryNudge = false,
-  onOpenProfile,
+  recoveryCode, onCopyCode, copiedCode,
   onDismissRecoveryNudge,
   onAddPrediction,
   onEditPrediction,
   onDeletePrediction,
   onClearPredictions,
-  onOpenReceipt,leagueId,late,penalty,isHost,
+  onOpenReceipt,leagueId,late,penalty,isHost,members,
 }) {
   const key='pc27:draft:'+currentUser.uid+':'+(leagueId||'staging')
   const [draft]=useState(()=>{try{return JSON.parse(sessionStorage.getItem(key))||{}}catch{return {}}})
@@ -80,7 +81,8 @@ export default function PredictionBuilder({
   const selectedCategory = getCategoryById(categoryId);
   const usedCredits = getUsedCredits(predictions, currentUser.uid, memberCount);
   const remainingCredits = Math.min(Math.max(0, MAX_SLIP_CREDITS - usedCredits),isLocked&&!late?vetoGrace.allowanceCredits||0:12);
-  const full=usedCredits===12&&!isLocked
+  const [showCode,setShowCode]=useState(false)
+  const full=usedCredits===12&&(!isLocked||late)
   const visible=myPredictions.filter(p=>matchesStatus(p,status,memberCount))
   const selectedTier = CONFIDENCE_TIERS[tier] || CONFIDENCE_TIERS.safe;
   const selectedTierCost = selectedTier.cost || 1;
@@ -167,7 +169,10 @@ export default function PredictionBuilder({
         emoji: selectedCategory.emoji,
         tier,
       });
-      if(saved){setText('');expand(false)}
+      if (saved) {
+        setText(current => current === text ? '' : current);
+        expand(false);
+      }
     } finally {
       setSubmitting(false);
     }
@@ -271,6 +276,18 @@ export default function PredictionBuilder({
       {full&&<section className="squircle border border-[#c8ff00]/30 bg-[#12121d] p-5 space-y-3">
         <h2 className="font-display text-xl text-[#c8ff00]">You’re all set.</h2>
         <p>{myPredictions.filter(p=>!isPredictionVetoed(p,memberCount)).length} picks · 12 credits spent · {potential} pts possible</p>
+        {showRecoveryNudge && leagueId && <div className="border-y border-white/10 py-3 text-sm">
+          <p className="font-bold flex items-center gap-2"><KeyRound size={16}/>Keep your slip safe</p>
+          <p className="mt-1 text-slate-300">Switching phones or browsers? Save your private recovery code to get your picks back. Keep it out of the group chat.</p>
+          {showCode && <div className="mt-3 rounded-xl bg-black/40 p-3 flex flex-wrap items-center justify-between gap-2">
+            <code className="select-all font-mono-receipt text-[#c8ff00]">{recoveryCode}</code>
+            <button type="button" className="bg-white/10 rounded-lg px-3 py-2" onClick={onCopyCode}>{copiedCode?'Copied':'Copy'}</button>
+          </div>}
+          <div className="flex flex-wrap gap-3">
+            <button type="button" className="py-3 text-[#c8ff00] font-bold" aria-expanded={showCode} onClick={()=>setShowCode(v=>!v)}>{showCode?'Hide code':'View code'}</button>
+            <button type="button" className="py-3 text-slate-300" onClick={onDismissRecoveryNudge}>I’ve saved it</button>
+          </div>
+        </div>}
         <button type="button" className="bg-[#c8ff00] text-black p-3 rounded-xl font-bold w-full" onClick={onOpenReceipt}>Print my receipt</button>
         <button type="button" className="w-full rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 py-3 text-sm font-bold" aria-controls="pick-composer" aria-expanded={expanded} onClick={()=>expand(!expanded)}>{expanded?'Hide prediction form':'Show prediction form'}</button>
       </section>}
@@ -596,37 +613,6 @@ export default function PredictionBuilder({
         </div>
 
         {/* One-time dismissible Recovery Code nudge */}
-        {showRecoveryNudge && myPredictions.length > 0 && (
-          <div className="mb-4 p-3.5 rounded-2xl bg-[#c8ff00]/10 border border-[#c8ff00]/30 flex items-center justify-between gap-3">
-            <div className="flex items-start gap-2.5 min-w-0">
-              <KeyRound size={16} className="text-[#c8ff00] shrink-0 mt-0.5" />
-              <p className="text-xs text-slate-200 leading-snug">
-                <span className="font-bold text-white">Don&apos;t lose your 2027 slip:</span> save your recovery code in case your browser clears or you switch phones.
-              </p>
-            </div>
-            <div className="flex items-center gap-1.5 shrink-0">
-              <button
-                type="button"
-                onClick={() => {
-                  onOpenProfile?.();
-                  onDismissRecoveryNudge?.();
-                }}
-                className="px-2.5 py-1.5 rounded-lg bg-[#c8ff00] hover:bg-[#d8ff4d] text-black text-xs font-bold whitespace-nowrap"
-              >
-                View code
-              </button>
-              <button
-                type="button"
-                onClick={() => onDismissRecoveryNudge?.()}
-                aria-label="Dismiss recovery code tip"
-                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10"
-              >
-                <X size={14} />
-              </button>
-            </div>
-          </div>
-        )}
-
         {myPredictions.length>0&&<StatusFilter value={status} onChange={setStatus}/>}
         {myPredictions.length&&!visible.length?<p>No matching picks.</p>:myPredictions.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-white/15 p-10 text-center text-slate-400">
@@ -805,6 +791,7 @@ export default function PredictionBuilder({
                             </>
                           )}
                         </div>
+                      {leagueId&&!isEditing&&<History pred={pred} members={members}/>}
                       {leagueId&&!vetoed&&!isEditing&&<Outcomes isHost={isHost} pred={pred} update={onEditPrediction}/>}
                       </div>
                       {!isLocked && (
