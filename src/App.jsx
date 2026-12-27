@@ -94,36 +94,45 @@ export default function App() {
   const tabIndicatorRef = useRef(null);
   const indicatorReadyRef = useRef(false);
 
-  useLayoutEffect(() => {
-    const syncIndicator = (instant = false) => {
-      const nav = navRef.current;
-      const btn = tabRefs.current[activeTab];
-      const indicator = tabIndicatorRef.current;
-      if (!nav || !btn || !indicator) return;
+  const activeTabRef = useRef(activeTab);
 
-      if (instant) {
-        indicator.style.transition = 'none';
-      }
-      indicator.style.width = `${btn.offsetWidth}px`;
-      indicator.style.transform = `translate3d(${btn.offsetLeft}px, 0, 0)`;
-      indicator.style.opacity = '1';
-      if (instant) {
-        indicator.getBoundingClientRect();
-        indicator.style.transition = '';
-      }
-    };
-
-    syncIndicator(!indicatorReadyRef.current);
-    indicatorReadyRef.current = true;
-
+  const syncIndicator = useCallback((tabKey, instant = false) => {
     const nav = navRef.current;
-    const btn = tabRefs.current[activeTab];
+    const btn = tabRefs.current[tabKey];
+    const indicator = tabIndicatorRef.current;
+    if (!nav || !btn || !indicator) return;
+
+    if (instant) {
+      indicator.style.transition = 'none';
+    }
+    indicator.style.width = `${btn.offsetWidth}px`;
+    indicator.style.transform = `translate3d(${btn.offsetLeft}px, 0, 0)`;
+    indicator.style.opacity = '1';
+    if (instant) {
+      indicator.getBoundingClientRect();
+      indicator.style.transition = '';
+    }
+  }, []);
+
+  useLayoutEffect(() => {
+    activeTabRef.current = activeTab;
+    syncIndicator(activeTab, !indicatorReadyRef.current);
+    indicatorReadyRef.current = true;
+  }, [activeTab, syncIndicator]);
+
+  useEffect(() => {
+    const nav = navRef.current;
     if (!nav || typeof ResizeObserver === 'undefined') return undefined;
-    const ro = new ResizeObserver(() => syncIndicator(true));
+    let lastWidth = nav.offsetWidth;
+    const ro = new ResizeObserver(() => {
+      const nextWidth = nav.offsetWidth;
+      if (nextWidth === lastWidth) return;
+      lastWidth = nextWidth;
+      syncIndicator(activeTabRef.current, true);
+    });
     ro.observe(nav);
-    if (btn) ro.observe(btn);
     return () => ro.disconnect();
-  }, [activeTab]);
+  }, [syncIndicator]);
 
   useEffect(() => {
     if (countdown.locked) return undefined;
