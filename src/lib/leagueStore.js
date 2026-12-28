@@ -1,3 +1,4 @@
+import { joinLeague } from './joinLeague.js';
 import {
   runTransaction, writeBatch,
   collection,
@@ -260,34 +261,7 @@ export async function joinFirestoreLeagueByCode({ code, user }) {
   if (snap.empty) {
     throw new Error('No league found with that invite code.');
   }
-  const leagueDoc = snap.docs[0];
-  const leagueId = leagueDoc.id;
-  await updateDoc(doc(db, 'leagues', leagueId), {
-    memberUids: arrayUnion(user.uid),
-  });
-  const memberRef = doc(db, 'leagues', leagueId, 'members', user.uid);
-  const existingMember = await getDoc(memberRef);
-  if (!existingMember.exists()) {
-    await setDoc(memberRef, {
-      uid: user.uid,
-      displayName: user.displayName,
-      avatarEmoji: user.avatarEmoji,
-      role: leagueDoc.data().createdBy === user.uid ? 'host' : 'member',
-      joinedAt: serverTimestamp(),
-      lockedInEarly: false,
-      receiptTheme: 'wrapped',
-    });
-  } else {
-    await setDoc(
-      memberRef,
-      {
-        displayName: user.displayName,
-        avatarEmoji: user.avatarEmoji,
-      },
-      { merge: true }
-    );
-  }
-  return { id: leagueId, ...leagueDoc.data() };
+  return joinLeague(db, snap.docs[0].id, normalized, user);
 }
 
 export async function updateFirestoreLeague(leagueId, patch) {
