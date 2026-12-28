@@ -646,7 +646,7 @@ export default function PredictionBuilder({
                 <li
                   key={pred.id}
                   className={`group p-2 sm:p-4 break-words rounded-2xl border transition-colors ${
-                    isEditing ? '' : 'flex items-start gap-1 sm:gap-3.5'
+                    isEditing ? '' : 'flex items-start gap-1 sm:gap-3.5 max-[380px]:flex-wrap'
                   } ${
                     vetoed
                       ? 'bg-rose-500/5 border-rose-500/30 opacity-75'
@@ -807,7 +807,7 @@ export default function PredictionBuilder({
                       {leagueId&&!vetoed&&!isEditing&&<Outcomes isHost={isHost} pred={pred} update={onEditPrediction}/>}
                       </div>
                       {!isLocked && (
-                        <div className="flex items-center gap-2 shrink-0">
+                        <div className="flex items-center gap-2 shrink-0 max-[380px]:basis-full max-[380px]:justify-end">
                           {!vetoed && confirmDeleteId !== pred.id && (
                             <button
                               type="button"
