@@ -49,7 +49,7 @@ import {
   MAX_SLIP_CREDITS,
   formatPossessive,
   generateLeagueCode,
-  get2027Countdown,
+  get2027Countdown, lateTimeLeft, timeLeft,
   getLeagueLatePenalty,
   getVetoGraceInfo,
   getVetoThreshold,
@@ -230,7 +230,22 @@ export default function App() {
  const [hosting,setHosting]=useState(null)
  const [editCode,setEditCode]=useState(false)
  const [clock,tick]=useState(Date.now)
- useEffect(()=>{const timer=setInterval(()=>tick(Date.now()),30000);return ()=>clearInterval(timer)},[])
+ useEffect(() => {
+   const refresh = () => tick(Date.now());
+   const timer = setInterval(refresh, 30000);
+   const midnight = Date.UTC(2027, 0, 1) - Date.now();
+   const lockTimer = midnight > 0 && midnight < 2147483647 ? setTimeout(refresh, midnight) : null;
+   document.addEventListener('visibilitychange', refresh);
+   window.addEventListener('pageshow', refresh);
+   window.addEventListener('focus', refresh);
+   return () => {
+     clearInterval(timer);
+     clearTimeout(lockTimer);
+     document.removeEventListener('visibilitychange', refresh);
+     window.removeEventListener('pageshow', refresh);
+     window.removeEventListener('focus', refresh);
+   };
+ }, []);
 
   const [activeTab, setActiveTab] = useState('picks');
   useEffect(() => {
@@ -247,7 +262,7 @@ export default function App() {
   const [recoveryCode, setRecoveryCode] = useState(() => getSavedRecoveryCode());
   const [copiedRecovery, setCopiedRecovery] = useState(false);
   const [savedFor,setSavedFor]=useState(null)
-  const [countdown, setCountdown] = useState(() => get2027Countdown());
+  const countdown = get2027Countdown(new Date(clock));
   const [headerHidden, setHeaderHidden] = useState(false);
   const headerRef = useRef(null);
   const ignoreScrollUntilRef = useRef(0);
@@ -297,22 +312,6 @@ export default function App() {
     return () => ro.disconnect();
   }, [syncIndicator]);
 
-  useEffect(() => {
-    if (countdown.locked) return undefined;
-    const timer = setInterval(() => {
-      const next = get2027Countdown();
-      setCountdown((prev) =>
-        prev.locked === next.locked &&
-        prev.days === next.days &&
-        prev.hours === next.hours &&
-        prev.minutes === next.minutes
-          ? prev
-          : next
-      );
-      if (next.locked) clearInterval(timer);
-    }, 60000);
-    return () => clearInterval(timer);
-  }, [countdown.locked]);
 
   // Hide mobile header smoothly on scroll down; require deliberate upward scroll to reveal
   useEffect(() => {
@@ -682,6 +681,7 @@ export default function App() {
   const isEffectivelyLocked = countdown.locked && !activeLeague?.unlocked;
   const vetoGrace=getVetoGraceInfo(predictions,currentUser.uid,members.length,Math.max(clock,Date.now()))
   const late=isEffectivelyLocked && lateEntrant(myMemberRecord)
+  const lateRemaining = late ? lateTimeLeft(myMemberRecord) : '';
   const routed=useRef(false)
   useEffect(()=>{
     if(!ready||routed.current||joinLeagueOpen||!activeLeague)return
@@ -1472,8 +1472,8 @@ export default function App() {
                 {countdown.locked && activeLeague?.unlocked ? (
                   'Unlocked by host — slips open'
                 ) : isEffectivelyLocked ? (
-                  late ? 'Late entry open · '+latePenaltyValue+' pts overall' : vetoGrace.active
-                    ? `Slips locked · ${vetoGrace.days}d ${vetoGrace.hours}h veto grace`
+                  late ? `Late entry · ${lateRemaining} left` : vetoGrace.active
+                    ? `Veto replacement · ${timeLeft(vetoGrace.endsAtMs - Date.now())} left`
                     : isVetoWindowOpen()
                     ? '2027 slips locked · veto open until 5 Jan'
                     : '2027 slips locked — watch the chaos unfold'
@@ -1563,7 +1563,7 @@ export default function App() {
               league={activeLeague} count={members.length} />
           )}
           {activeTab === 'picks' && (
-            <PredictionBuilder members={members} isHost={activeLeague?.createdBy === currentUser.uid} key={currentUser.uid+activeLeague?.id} leagueId={activeLeague?.id} late={late} penalty={latePenaltyValue}
+            <PredictionBuilder members={members} isHost={activeLeague?.createdBy === currentUser.uid} key={currentUser.uid+activeLeague?.id} leagueId={activeLeague?.id} late={late} lateRemaining={lateRemaining} penalty={latePenaltyValue}
               predictions={predictions}
               currentUser={currentUser}
               memberCount={members.length}

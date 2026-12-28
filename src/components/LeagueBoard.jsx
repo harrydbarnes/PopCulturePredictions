@@ -1,6 +1,6 @@
 import {History} from './Activity'
 import {Outcomes,StatusFilter} from './Outcomes'
-import {isBefore2027Lock, matchesStatus} from '../lib/scoring'
+import {isBefore2027Lock, getUsedCredits, MAX_SLIP_CREDITS, matchesStatus} from '../lib/scoring'
 import {Awards} from './Highlights'
 import React, { useEffect, useMemo, useState } from 'react';
 import {
@@ -242,7 +242,7 @@ export default function LeagueBoard({
             <span>
               Active 2027 League ({members.length} {members.length === 1 ? 'Player' : 'Players'})
             </span>
-            {league?.unlocked && (
+            {scoringOpen && league?.unlocked && (
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-400/20 border border-amber-400/40 text-amber-200 text-[10px] font-bold">
                 <Unlock size={10} /> Unlocked
               </span>
@@ -272,7 +272,7 @@ export default function LeagueBoard({
                 type="button"
                 onClick={openHostSettings}
                 aria-label="League settings"
-                title="League settings (rename, unlock, late penalty)"
+                title="League settings"
                 className="shrink-0 p-2 rounded-xl bg-white/5 hover:bg-white/15 border border-white/10 text-slate-300 hover:text-white transition-colors"
               >
                 <Settings size={16} />
@@ -357,7 +357,7 @@ export default function LeagueBoard({
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Trophy size={18} className="text-[#c8ff00]" />
-                <h3 className="font-display text-xl font-extrabold text-white">Leaderboard</h3>
+                <h3 className="font-display text-xl font-extrabold text-white">{scoringOpen ? 'Leaderboard' : 'Players'}</h3>
               </div>
               <button
                 type="button"
@@ -381,14 +381,14 @@ export default function LeagueBoard({
                 <p>
                   <span className="font-bold text-amber-300">Lone Wolf (+1 pt):</span> Only for a completely unique hit. Similar calls about the same outcome, even with extra details, do not qualify. The host decides disputes.
                 </p>
-                <p>
-                  <span className="font-bold text-rose-300">Too Obvious veto:</span> A majority of other players can veto an pick, even if scored, up to 5 Jan 2027 (0 pts, credits refunded). After 1 Jan, you get a 5-day grace window to replace it free.
-                </p>
+                {vetoWindowActive && <p>
+                  <span className="font-bold text-rose-300">Too Obvious veto:</span> A majority of other players can veto a pick, even if scored, up to 5 Jan 2027 (0 pts, credits refunded). After lock, unused refunds are available for up to five days from the veto.
+                </p>}
                 <p>
                   <span className="font-bold text-slate-100">
                     Late penalty ({latePenaltyValue === 0 ? '0 pts' : `−${Math.abs(latePenaltyValue)} ${Math.abs(latePenaltyValue) === 1 ? 'pt' : 'pts'}`}):
                   </span>{' '}
-                  Default deduction for submitting your first pick after 1 Jan. Host can unlock slips or change the deduction in settings.
+                  Applies if your first pick is on or after 1 January. The host can change the deduction in settings.
                 </p>
                 <p>
                   <span className="font-bold text-emerald-300">Honour system scoring:</span> Players can mark their own picks, and the host can override outcomes anytime.
@@ -406,8 +406,8 @@ export default function LeagueBoard({
             )}
           </div>
 
-          {above && <p className="mb-3 text-sm text-slate-300"><b className="text-[#c8ff00]">{gap} {gap===1?'point':'points'}</b> to beat {above.displayName} on points.</p>}
-          {rankedMembers.some(m=>previousRanks[m.uid] && previousRanks[m.uid]!==m.rank) && <p className="text-xs text-slate-400 mb-2">Arrows show places moved since your last visit.</p>}
+          {scoringOpen && above && <p className="mb-3 text-sm text-slate-300"><b className="text-[#c8ff00]">{gap} {gap===1?'point':'points'}</b> to beat {above.displayName} on points.</p>}
+          {scoringOpen && rankedMembers.some(m=>previousRanks[m.uid] && previousRanks[m.uid]!==m.rank) && <p className="text-xs text-slate-400 mb-2">Arrows show places moved since your last visit.</p>}
           <ol className="space-y-2.5">
             {rankedMembers.map((member) => {
               const delta=(previousRanks[member.uid]||member.rank)-member.rank
@@ -422,10 +422,10 @@ export default function LeagueBoard({
                   }`}
                 >
                   <div className="flex items-center gap-3 min-w-0">
-                    <span className="w-9 shrink-0 text-center font-mono-receipt font-extrabold text-xs sm:text-sm text-slate-400 tabular-nums whitespace-nowrap">
+                    {scoringOpen && <span className="w-9 shrink-0 text-center font-mono-receipt font-extrabold text-xs sm:text-sm text-slate-400 tabular-nums whitespace-nowrap">
                       {member.isTied ? `=#${member.rank}` : `#${member.rank}`}
                       {!!delta&&<span className={delta>0?'block text-[#c8ff00]':'block text-rose-400'} aria-label={(delta>0?'Up ':'Down ')+Math.abs(delta)}>{delta>0?'↑':'↓'}{Math.abs(delta)}</span>}
-                    </span>
+                    </span>}
                     <span className="w-9 h-9 rounded-full bg-white/10 flex items-center justify-center text-lg shrink-0">
                       {member.avatarEmoji || '⚡'}
                     </span>
@@ -447,10 +447,10 @@ export default function LeagueBoard({
                   <div className="flex items-center gap-2 shrink-0">
                     <div className="text-right">
                       <div className="font-mono-receipt text-lg font-extrabold text-[#c8ff00] leading-none">
-                        {member.score.total}
+                        {scoringOpen ? member.score.total : getUsedCredits(predictions, member.uid, memberCount) + '/' + MAX_SLIP_CREDITS}
                       </div>
                       <div className="text-[10px] uppercase text-slate-500">
-                        {Math.abs(member.score.total) === 1 ? 'pt' : 'pts'}
+                        {!scoringOpen ? 'credits spent' : Math.abs(member.score.total) === 1 ? 'pt' : 'pts'}
                       </div>
                     </div>
                     <button
@@ -467,7 +467,7 @@ export default function LeagueBoard({
               );
             })}
           </ol>
-          <Awards members={members} predictions={predictions} penalty={latePenaltyValue}/>
+          {scoringOpen && <Awards members={members} predictions={predictions} penalty={latePenaltyValue}/>}
         </section>
 
         {/* League Predictions Feed */}
@@ -673,7 +673,7 @@ export default function LeagueBoard({
           }
         }}
         title="League Settings"
-        subtitle="Host controls for your 2027 league name, lock status, and late penalty."
+        subtitle="Manage your league settings."
       >
         <form onSubmit={handleSaveSettings} className="space-y-4">
           <div>
@@ -691,7 +691,7 @@ export default function LeagueBoard({
             />
           </div>
 
-          <div className="p-3.5 rounded-xl bg-black/35 border border-white/10 flex items-center justify-between gap-3">
+          {scoringOpen && <div className="p-3.5 rounded-xl bg-black/35 border border-white/10 flex items-center justify-between gap-3">
             <div>
               <p className="text-sm font-bold text-white flex items-center gap-1.5">
                 {editUnlocked ? (
@@ -699,12 +699,12 @@ export default function LeagueBoard({
                 ) : (
                   <Lock size={14} className="text-[#c8ff00]" />
                 )}
-                {editUnlocked ? 'Slips manually unlocked' : 'Auto-lock at 1 Jan deadline'}
+                {editUnlocked ? 'Slips manually unlocked' : 'Slips locked'}
               </p>
               <p className="text-xs text-slate-400 mt-0.5">
                 {editUnlocked
                   ? 'Players can still add or edit picks after 1 Jan.'
-                  : 'Picks lock automatically on 1 Jan 2027 (5-day veto grace still applies).'}
+                  : 'Late entries and eligible veto replacements are still allowed.'}
               </p>
             </div>
             <button
@@ -718,7 +718,7 @@ export default function LeagueBoard({
             >
               {editUnlocked ? 'Re-lock' : 'Unlock'}
             </button>
-          </div>
+          </div>}
 
           <div>
             <label htmlFor="settings-late-penalty" className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">

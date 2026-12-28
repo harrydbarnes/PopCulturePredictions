@@ -7,7 +7,7 @@ import {
   getVetoGraceInfo,
   getUsedCredits,
   get2027Countdown,
-  lateEntrant,
+  lateEntrant, lateTimeLeft, timeLeft,
   copyable,
   calculateMemberScore,
 } from './scoring.js';
@@ -72,4 +72,21 @@ test('invite links tolerate chat punctuation without accepting longer codes', ()
   for (const suffix of ['7', 'X.', '.extra']) {
     assert.notEqual(parseJoinInput('https://example.org/?join=AB12CD' + suffix), 'AB12CD');
   }
+});
+
+test('late entry countdown reflects the remaining window and clamps at expiry', () => {
+  const member = { joinedAt: jan };
+  assert.equal(lateTimeLeft(member, jan + 90 * 60000), '46h 30m');
+  assert.equal(lateTimeLeft(member, jan + 2 * day - 1), '1m');
+  assert.equal(lateTimeLeft(member, jan + 2 * day + 1), '0m');
+  assert.equal(timeLeft(3 * day), '3d 0h');
+});
+
+test('a replacement clears only the spent veto countdown', () => {
+  const picks = ['first', 'second'].map((id, i) => ({
+    ...call, id, tier: 'safe', vetoedAt: jan + i, vetoUids: ['b'],
+  }));
+  picks.push({ ...call, id: 'replacement', tier: 'safe', createdAt: jan + 2 });
+  const grace = getVetoGraceInfo(picks, 'a', 2, jan + 3);
+  assert.deepEqual(grace.refunds.map(r => r.id), ['second']);
 });

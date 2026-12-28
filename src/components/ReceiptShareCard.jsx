@@ -6,7 +6,7 @@ import {
   BONUS_POINTS,
   CONFIDENCE_TIERS,
   RECEIPT_THEMES,
-  calculateMemberScore,
+  calculateMemberScore, isBefore2027Lock,
   formatPossessive,
   formatPts,
   formatShortPts,
@@ -74,7 +74,10 @@ export default function ReceiptShareCard({
   const [themeId, setThemeId] = useState(member?.receiptTheme || 'wrapped');
   const [downloading, setDownloading] = useState(false);
   const [sharing, setSharing] = useState(false);
-  const [review,setReview]=useState(Date.now()>=Date.UTC(2027,11,1))
+  const scoringOpen = !isBefore2027Lock();
+  const reviewAvailable = Date.now() >= Date.UTC(2027, 11, 1);
+  const [showReview, setReview] = useState(true);
+  const review = reviewAvailable && showReview;
   const [detached,setDetached]=useState(false)
   const cache=useRef(null)
   const codeId = useId();
@@ -112,7 +115,7 @@ export default function ReceiptShareCard({
     });
   };
 
-  const signature=JSON.stringify([member,memberPreds,score,themeId,review,includeCode,league?.name,league?.id,review&&members,review&&predictions])
+  const signature=JSON.stringify([member,memberPreds,scoringOpen,score,themeId,review,includeCode,league?.name,league?.id,review&&members,review&&predictions])
   async function prepare(){
     await document.fonts.ready
     const canvas=await renderCanvas()
@@ -146,7 +149,7 @@ export default function ReceiptShareCard({
   }
   async function copyText(){
     try{
-      await navigator.clipboard.writeText([member.displayName+' · PopCulture 2027 · '+score.total+' pts',...memberPreds.map(p=>p.text+' ('+CONFIDENCE_TIERS[p.tier].label+')')].join('\n'))
+      await navigator.clipboard.writeText([member.displayName+' · PopCulture 2027 · '+(scoringOpen ? score.total+' pts' : score.potential+' pts possible'),...memberPreds.map(p=>p.text+' ('+CONFIDENCE_TIERS[p.tier].label+')')].join('\n'))
       notify('Predictions copied')
     }catch{notify('Clipboard unavailable. Try Save PNG.')}
   }
@@ -165,7 +168,7 @@ export default function ReceiptShareCard({
 
   return (
     <div id="receipt-share-controls" className="content-arrive scroll-mt-32 flex flex-col items-center gap-3.5">
-      {isOwnCard&&!isEmpty&&<button type="button" aria-pressed={review} className="text-sm text-[#c8ff00] py-2" onClick={()=>setReview(!review)}>{review?'Show standard receipt':'View 2027 year in review'}</button>}
+      {reviewAvailable&&isOwnCard&&!isEmpty&&<button type="button" aria-pressed={review} className="text-sm text-[#c8ff00] py-2" onClick={()=>setReview(!review)}>{review?'Show standard receipt':'View 2027 year in review'}</button>}
       {/* Theme Switcher + Export */}
       <div className="w-full max-w-[390px] flex flex-col gap-2.5">
         <div className="grid grid-cols-2 gap-2">
@@ -260,7 +263,7 @@ export default function ReceiptShareCard({
                 className="px-2 py-0.5 rounded font-bold text-[10px] uppercase"
                 style={{ backgroundColor: style.badgeBg, color: style.badgeText }}
               >
-                {formatPts(score.total)} LIVE
+                {scoringOpen ? formatPts(score.total) + ' LIVE' : '2027 PICKS'}
               </span>
             </div>
           </div>
@@ -318,14 +321,14 @@ export default function ReceiptShareCard({
                 <span>{formatPts(score.latePenalty)}</span>
               </div>
             )}
-            <div className="flex justify-between" style={{ color: style.muted }}>
+            <div className={scoringOpen ? 'flex justify-between' : 'flex justify-between text-base font-extrabold'} style={scoringOpen ? { color: style.muted } : undefined}>
               <span>MAX POTENTIAL</span>
               <span>{formatPts(score.potential)}</span>
             </div>
-            <div className="flex justify-between text-base font-extrabold pt-1">
+            {scoringOpen && <div className="flex justify-between text-base font-extrabold pt-1">
               <span>SCORE SO FAR</span>
               <span>{formatPts(score.total)}</span>
-            </div>
+            </div>}
           </div>
 
           {/* Barcode Footer */}

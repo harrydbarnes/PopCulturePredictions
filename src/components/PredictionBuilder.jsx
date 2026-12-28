@@ -7,7 +7,7 @@ import {
   CATEGORIES,
   CONFIDENCE_TIERS,
   MAX_SLIP_CREDITS,
-  VETO_GRACE_MS,
+  VETO_GRACE_MS, timeLeft, calculateMemberScore,
   formatPossessive,
   getCategoryById,
   getPredictionPoints,
@@ -45,7 +45,7 @@ export default function PredictionBuilder({
   onEditPrediction,
   onDeletePrediction,
   onClearPredictions,
-  onOpenReceipt,leagueId,late,penalty,isHost,members,
+  onOpenReceipt,leagueId,late,lateRemaining,penalty,isHost,members,
 }) {
   const key='pc27:draft:'+currentUser.uid+':'+(leagueId||'staging')
   const [draft]=useState(()=>{try{return JSON.parse(localStorage.getItem(key))||{}}catch{return {}}})
@@ -95,6 +95,7 @@ export default function PredictionBuilder({
   const selectedTierCost = selectedTier.cost || 1;
   const canAffordSelectedTier = remainingCredits >= selectedTierCost;
   const canAddPick = late || !isLocked || Boolean(vetoGrace?.active);
+  const lockedScore = !canAddPick && calculateMemberScore(members.find(m => m.uid === currentUser.uid) || currentUser, predictions, memberCount, penalty);
   const showPreview = !!text.trim() && canAddPick && canAffordSelectedTier && remainingCredits > 0;
   const afterSubmitCredits = Math.max(0, remainingCredits - selectedTierCost);
   const usedPercent = Math.min(100, (usedCredits / MAX_SLIP_CREDITS) * 100);
@@ -153,7 +154,7 @@ export default function PredictionBuilder({
       budgetObserver.disconnect();
       composerObserver.disconnect();
     };
-  }, []);
+  }, [canAddPick]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -280,13 +281,18 @@ export default function PredictionBuilder({
 
       {/* Left: Composer */}
       <div className="lg:col-span-5 min-w-0 space-y-4">
+      {!canAddPick && <section className="squircle bg-[#12121d] border border-white/10 p-5 space-y-3">
+        <h2 className="font-display text-lg"><Lock className="inline text-[#c8ff00]" size={18}/> Your predictions are locked in</h2>
+        <p className="text-sm text-slate-300">{lockedScore.count} {lockedScore.count === 1 ? 'pick' : 'picks'} · {usedCredits} {usedCredits === 1 ? "credit" : "credits"} spent · {lockedScore.potential} pts possible</p>
+        {lockedScore.count > 0 && <button type="button" className="text-[#c8ff00] font-bold min-h-11" onClick={onOpenReceipt}>View receipt →</button>}
+      </section>}
       {full&&<section className="squircle border border-[#c8ff00]/30 bg-[#12121d] p-5 space-y-3">
         <h2 className="font-display text-xl text-[#c8ff00]">You’re all set.</h2>
         <p>{myPredictions.filter(p=>!isPredictionVetoed(p,memberCount)).length} picks · 12 credits spent · {potential} pts possible</p>
         <button type="button" className="bg-[#c8ff00] text-black p-3 rounded-xl font-bold w-full" onClick={onOpenReceipt}>Print my receipt</button>
         <button type="button" className="w-full rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 py-3 text-sm font-bold" aria-controls="pick-composer" aria-expanded={expanded} onClick={()=>expand(!expanded)}>{expanded?'Hide prediction form':'Show prediction form'}</button>
       </section>}
-      <section id="pick-composer" hidden={full && !expanded} ref={composerRef} className="squircle bg-[#12121d] border border-white/10 p-6 shadow-xl">
+      {canAddPick && <section id="pick-composer" hidden={full && !expanded} ref={composerRef} className="squircle bg-[#12121d] border border-white/10 p-6 shadow-xl">
         <div className="flex items-center justify-between mb-4">
           <div>
             <span className="text-xs font-mono-receipt uppercase tracking-widest text-[#c8ff00]">
@@ -302,11 +308,11 @@ export default function PredictionBuilder({
         </div>
 
         {/* 5-day post-deadline veto grace banner */}
-        {late&&<p>Late entry · 48 hours from joining · {penalty} pts overall</p>}
+        {late && <p>Late entry · {lateRemaining} left · {penalty ? penalty + " pts overall" : "No penalty"}</p>}
         {isLocked && !late && vetoGrace?.active && (
           <div className="mb-4 p-3 rounded-xl bg-amber-500/15 border border-amber-400/40 text-amber-100 text-xs leading-snug">
             <span className="font-bold text-amber-300">{remainingCredits} replacement credits · Next expiry</span>{' '}
-            {vetoGrace.days}d {vetoGrace.hours}h remaining.
+            {timeLeft(vetoGrace.endsAtMs - Date.now())} remaining.
           </div>
         )}
 
@@ -349,9 +355,7 @@ export default function PredictionBuilder({
             )}
           </div>
           <p className="text-[11px] text-slate-400 mt-2">
-            {!canAddPick
-              ? 'Slips are locked for 2027.'
-              : remainingCredits === 0
+            {remainingCredits === 0
               ? 'That’s your lot. Make it count! Delete a pick to free up credits.'
               : hitsZero
               ? `${selectedTier.label} (−${selectedTierCost}cr) uses your last ${selectedTierCost === 1 ? 'credit' : 'credits'} of ${MAX_SLIP_CREDITS}.`
@@ -482,18 +486,13 @@ export default function PredictionBuilder({
             disabled={!text.trim() || submitting || !canAffordSelectedTier || !canAddPick}
             className="w-full py-3.5 px-3 sm:px-4 rounded-xl bg-[#c8ff00] hover:bg-[#d8ff4d] disabled:opacity-40 text-black font-display font-extrabold text-[13px] sm:text-base flex items-center justify-center gap-1.5 whitespace-nowrap transition-all active:scale-[0.99]"
           >
-            {!canAddPick ? (
-              <>
-                <Lock size={17} strokeWidth={2.5} />
-                2027 Slip Locked
-              </>
-            ) : remainingCredits === 0 ? (
+            {remainingCredits === 0 ? (
               'No Credits Left'
             ) : (
               <>
                 <Plus size={17} strokeWidth={3} className="shrink-0" />
                 <span className="tabular-nums">
-                  {isLocked && vetoGrace?.active
+                  {isLocked && !late && vetoGrace?.active
                     ? `Replace (−${selectedTierCost}cr · ${afterSubmitCredits} cr left)`
                     : `Add Pick · −${selectedTierCost}cr (${afterSubmitCredits} cr left)`}
                 </span>
@@ -572,7 +571,7 @@ export default function PredictionBuilder({
             ))}
           </div>
         </div>
-      </section>
+      </section>}
 
       </div>
       {/* Right: My Predictions List */}
@@ -605,13 +604,13 @@ export default function PredictionBuilder({
                 Clear picks
               </button>
             )}
-            <button
+            {canAddPick && <button
               type="button"
               onClick={onOpenReceipt}
               className="px-4 py-2 rounded-full bg-[#ff3b6b] hover:bg-[#ff527d] text-white font-bold text-sm transition-colors shadow-lg shadow-[#ff3b6b]/20"
             >
               Print receipt
-            </button>
+            </button>}
           </div>
         </div>
 
@@ -630,11 +629,11 @@ export default function PredictionBuilder({
         {scoringOpen && leagueId && myPredictions.length > 0 && <StatusFilter value={status} onChange={setStatus}/>}
         {myPredictions.length&&!visible.length?<p>No matching picks.</p>:myPredictions.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-white/15 p-10 text-center text-slate-400">
-            <p className="text-lg font-semibold text-white mb-1">Your 2027 receipt is empty</p>
-            <p className="text-sm">
+            <p className="text-lg font-semibold text-white mb-1">{canAddPick ? 'Your 2027 receipt is empty' : 'No predictions submitted'}</p>
+            {canAddPick && <p className="text-sm">
               <span className="lg:hidden">Add your first prediction above to start earning points.</span>
               <span className="hidden lg:inline">Add your first prediction on the left to start earning points.</span>
-            </p>
+            </p>}
           </div>
         ) : (
           <ul className="space-y-3">
@@ -768,14 +767,13 @@ export default function PredictionBuilder({
                           {vetoed ? (
                             (() => {
                               const vetoedMs = timestampToMs(pred.vetoedAt) || timestampToMs(pred.updatedAt);
-                              const remMs = isLocked && vetoedMs ? vetoedMs + VETO_GRACE_MS - Date.now() : 0;
-                              const remDays = Math.floor(remMs / (1000 * 60 * 60 * 24));
-                              const remHours = Math.floor((remMs % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
+                              const hasRefund = vetoGrace.active && vetoGrace.refunds.some(r => r.id === pred.id);
+                              const remMs = isLocked && hasRefund && vetoedMs ? vetoedMs + VETO_GRACE_MS - Date.now() : 0;
                               return (
                                 <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-md bg-rose-500/20 text-rose-300 leading-tight">
                                   <Ban size={12} className="shrink-0" />
                                   {remMs > 0
-                                    ? `VETOED · ${remDays}d ${remHours}h TO REPLACE FREE`
+                                    ? `VETOED · ${timeLeft(remMs)} TO REPLACE FREE`
                                     : 'VETOED (TOO OBVIOUS · CREDITS REFUNDED)'}
                                 </span>
                               );

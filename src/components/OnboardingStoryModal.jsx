@@ -1,3 +1,4 @@
+import { isVetoWindowOpen, isBefore2027Lock } from '../lib/scoring';
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import {
   ChevronLeft,
@@ -57,6 +58,7 @@ export default function OnboardingStoryModal({
   const trackRef = useRef(null);
   const onCloseRef = useRef(onClose);
   const titleId = useId();
+  const voting = isVetoWindowOpen();
   const [activeIndex, setActiveIndex] = useState(0);
   const [selectedTierId, setSelectedTierId] = useState('bold');
   const [votes, setVotes] = useState(() => (prefersReducedMotion() ? VETO_PLAYERS.length : 0));
@@ -151,14 +153,14 @@ export default function OnboardingStoryModal({
 
   // Run the staggered 3-player veto vote when Slide 3 is active
   useEffect(() => {
-    if (activeIndex !== 2 || prefersReducedMotion()) return undefined;
+    if (!voting || activeIndex !== 2 || prefersReducedMotion()) return undefined;
     const timers = [
       setTimeout(() => setVotes(1), 850),
       setTimeout(() => setVotes(2), 1550),
       setTimeout(() => setVotes(3), 2150),
     ];
     return () => timers.forEach(clearTimeout);
-  }, [activeIndex]);
+  }, [activeIndex, voting]);
 
   // Track active slide via rAF scroll + scrollend (with debounced fallback)
   useEffect(() => {
@@ -227,7 +229,7 @@ export default function OnboardingStoryModal({
     cb?.();
   };
 
-  const slideLabels = ['Welcome', 'Credits', 'Vetoes', 'Ready'];
+  const slideLabels = ['Welcome', 'Credits', voting ? 'Vetoes' : 'Scoring', 'Ready'];
 
   return (
     <dialog
@@ -347,9 +349,9 @@ export default function OnboardingStoryModal({
               Predict. Compete. Keep the receipt.
             </h3>
             <p className="text-sm text-slate-300 mt-2 max-w-[270px] leading-relaxed">
-              Call 2027&apos;s biggest moments before{' '}
+              {isBefore2027Lock() ? <>Call 2027&apos;s biggest moments before{' '}
               <span className="font-bold text-white whitespace-nowrap">1 Jan</span> and settle the
-              group chat.
+              group chat.</> : 'Predict the biggest moments of 2027 and settle the group chat.'}
             </p>
           </div>
 
@@ -424,7 +426,7 @@ export default function OnboardingStoryModal({
             aria-label="3 of 4"
             className="onboarding-slide px-1 flex flex-col items-center text-center"
           >
-            <div className="h-44 w-full flex flex-col items-center justify-center gap-3 px-1 mb-5">
+            {voting ? <div className="h-44 w-full flex flex-col items-center justify-center gap-3 px-1 mb-5">
               <div className="relative w-full max-w-[290px] p-3.5 rounded-2xl bg-black/45 border border-white/10 text-left">
                 <div className="flex items-center justify-between gap-2 mb-3">
                   <span className="text-xs font-semibold text-slate-100 truncate">
@@ -499,15 +501,18 @@ export default function OnboardingStoryModal({
                   {votes >= 2 ? 'Majority voted no. Pick vetoed, and you get your credits back.' : ''}
                 </span>
               </div>
-            </div>
+            </div> : <div className="h-44 flex flex-col items-center justify-center gap-3 mb-5">
+              <span className="ink-mark text-[#c8ff00]">HIT</span>
+              <span className="font-display text-2xl text-amber-300">Lone Wolf +1</span>
+            </div>}
 
             <h3 className="font-display text-xl sm:text-2xl font-extrabold text-white leading-tight">
-              Keep it bold
+              {voting ? 'Keep it bold' : 'Keep score'}
             </h3>
             <p className="text-sm text-slate-300 mt-2 max-w-[285px] leading-relaxed">
-              Mates can veto obvious shouts until{' '}
-              <span className="font-bold text-white whitespace-nowrap">5 Jan</span>, and you get your credits back.
-              Completely unique picks earn{' '}
+              {voting ? <>Mates can veto obvious shouts until{' '}
+              <span className="font-bold text-white whitespace-nowrap">5 Jan</span>, and you get your credits back. </> : 'Mark your calls Hit or Missed as results come in. '}
+              Completely unique hits earn{' '}
               <span className="font-bold text-amber-300 whitespace-nowrap">+1 pt</span>.
             </p>
           </div>

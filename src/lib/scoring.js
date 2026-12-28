@@ -277,10 +277,24 @@ export function generateRecoveryCode() {
 export function matchesStatus(p,status,count){
  return status==='all'||(isPredictionVetoed(p,count)?'vetoed':p.status)===status
 }
+const LATE_WINDOW_MS = 48 * 60 * 60 * 1000;
+
+export function timeLeft(ms) {
+  if (ms <= 0) return '0m';
+  const minutes = Math.ceil(ms / 60000);
+  const hours = Math.floor(minutes / 60);
+  return hours >= 48 ? Math.floor(hours / 24) + 'd ' + hours % 24 + 'h'
+    : hours ? hours + 'h ' + minutes % 60 + 'm' : minutes + 'm';
+}
+
+export function lateTimeLeft(member, nowMs = Date.now()) {
+  return timeLeft(timestampToMs(member?.joinedAt) + LATE_WINDOW_MS - nowMs);
+}
+
 export function lateEntrant(member, nowMs = Date.now()) {
   const joined = timestampToMs(member?.joinedAt);
   return !member?.lockedInEarly && joined >= LOCK_DATE_2027.getTime() &&
-    joined <= nowMs && nowMs <= joined + 48 * 60 * 60 * 1000;
+    joined <= nowMs && nowMs <= joined + LATE_WINDOW_MS;
 }
 export function copyable(list,uid,count){
  let left=MAX_SLIP_CREDITS
