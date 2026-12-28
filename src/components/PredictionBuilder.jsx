@@ -48,7 +48,7 @@ export default function PredictionBuilder({
   onOpenReceipt,leagueId,late,penalty,isHost,members,
 }) {
   const key='pc27:draft:'+currentUser.uid+':'+(leagueId||'staging')
-  const [draft]=useState(()=>{try{return JSON.parse(sessionStorage.getItem(key))||{}}catch{return {}}})
+  const [draft]=useState(()=>{try{return JSON.parse(localStorage.getItem(key))||{}}catch{return {}}})
   const [status,setStatus]=useState('all')
   const [expanded,expand]=useState(false)
   const [text, setText] = useState(draft.text??'');
@@ -73,8 +73,8 @@ export default function PredictionBuilder({
   const deleteResetRef = useRef(null);
 
   useEffect(()=>{
-    try{if(text||editingId)sessionStorage.setItem(key,JSON.stringify({text,categoryId,tier,editingId,editText,editCategoryId,editTier}))
-    else sessionStorage.removeItem(key)}catch{/* Optional browser storage */}
+    try{if(text||editingId)localStorage.setItem(key,JSON.stringify({text,categoryId,tier,editingId,editText,editCategoryId,editTier}))
+    else localStorage.removeItem(key)}catch{/* Optional browser storage */}
   },[text,categoryId,tier,editingId,editText,editCategoryId,editTier,key])
   const myPredictions = predictions.filter((p) => p.uid === currentUser.uid);
   const potential=myPredictions.reduce((sum,p)=>sum+getPotentialPoints(p,memberCount),0);
@@ -578,6 +578,13 @@ export default function PredictionBuilder({
             <h2 className="font-display text-2xl font-extrabold text-white mt-0.5">
               {formatPossessive(currentUser.displayName)} Picks
             </h2>
+            {canAddPick && (
+              <p className="text-xs text-slate-400 mt-1">
+                {leagueId
+                  ? 'Each pick saves automatically — no final submit needed.'
+                  : 'Drafts save on this device until you join a league.'}
+              </p>
+            )}
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {!isLocked && myPredictions.length > 0 && onClearPredictions && (

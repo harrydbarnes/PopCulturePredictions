@@ -496,7 +496,7 @@ export default function OnboardingStoryModal({
                   })}
                 </div>
                 <span className="sr-only" aria-live="polite">
-                  {votes >= 2 ? 'Majority voted no. Pick vetoed and credits refunded.' : ''}
+                  {votes >= 2 ? 'Majority voted no. Pick vetoed, and you get your credits back.' : ''}
                 </span>
               </div>
             </div>
@@ -506,7 +506,7 @@ export default function OnboardingStoryModal({
             </h3>
             <p className="text-sm text-slate-300 mt-2 max-w-[285px] leading-relaxed">
               Mates can veto obvious shouts until{' '}
-              <span className="font-bold text-white whitespace-nowrap">5 Jan</span> (refunded).
+              <span className="font-bold text-white whitespace-nowrap">5 Jan</span>, and you get your credits back.
               Completely unique picks earn{' '}
               <span className="font-bold text-amber-300 whitespace-nowrap">+1 pt</span>.
             </p>
