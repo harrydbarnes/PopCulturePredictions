@@ -64,3 +64,12 @@ test('pasted invite links and codes use the same six-character code', () => {
   assert.equal(parseJoinInput('https://example.org/?from=chat&join=AbC123#top'), 'ABC123');
   assert.notEqual(parseJoinInput('https://example.org/?join=abc1234'), 'ABC123');
 });
+
+test('invite links tolerate chat punctuation without accepting longer codes', () => {
+  for (const suffix of ['.', ',', ')', '!', '?', ').', '!”', ', see you there']) {
+    assert.equal(parseJoinInput('https://example.org/?join=AB12CD' + suffix), 'AB12CD');
+  }
+  for (const suffix of ['7', 'X.', '.extra']) {
+    assert.notEqual(parseJoinInput('https://example.org/?join=AB12CD' + suffix), 'AB12CD');
+  }
+});
