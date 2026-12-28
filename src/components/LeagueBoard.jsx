@@ -262,7 +262,7 @@ export default function LeagueBoard({
                 ))}
               </select>
             ) : (
-              <h2 className="font-display text-lg sm:text-2xl leading-tight font-extrabold text-white break-words min-w-0">
+              <h2 className="font-display text-lg sm:text-2xl leading-snug font-extrabold text-white break-words min-w-0">
                 {league?.name || '2027 League'}
               </h2>
             )}
