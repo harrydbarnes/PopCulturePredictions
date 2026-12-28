@@ -90,10 +90,20 @@ function LeagueSkeleton() {
   );
 }
 
-function BusyLabel({ children }) {
-  return <span role="status" className="inline-flex items-center gap-2">
-    <Loader2 size={16} aria-hidden="true" className="motion-safe:animate-spin" />{children}
-  </span>;
+function LeagueSubmit({ busy, ready, pending, label }) {
+  return (
+    <div>
+      <button type="submit" disabled={busy || !ready} aria-busy={busy} aria-label={label}
+        className="w-full py-3 rounded-xl bg-[#c8ff00] hover:bg-[#d8ff4d] text-black font-display font-extrabold text-sm">
+        {busy ? (
+          <span aria-hidden="true" className="inline-flex items-center gap-2">
+            <Loader2 size={16} className="motion-safe:animate-spin" />{pending}
+          </span>
+        ) : label}
+      </button>
+      <span className="sr-only" role="status">{busy ? pending : ''}</span>
+    </div>
+  );
 }
 
 const welcomeKey = (uid, id) => 'pc27:welcome:' + uid + ':' + id;
@@ -1191,7 +1201,7 @@ export default function App() {
       setJoinCode('');
       setJoinLeagueOpen(false);
       setAvatar('');
-      showToast(<span className="ink-mark max-w-full break-words">YOU’RE IN · {joinedLeagueName}</span>, 'stamp');
+      showToast(<span className="ink-mark max-w-full break-words">{joinedLeagueName ? `YOU’RE IN · ${joinedLeagueName}` : 'YOU’RE IN'}</span>, 'stamp');
       routed.current = true;
       switchTab('picks');
     } catch (err) {
@@ -1480,7 +1490,7 @@ export default function App() {
               </span>
             </div>
             {!countdown.locked && latePenaltyValue < 0 && (
-              <button type="button" aria-haspopup="dialog" onClick={() => setPenaltyOpen(true)} className="inline-flex items-center gap-1 shrink-0 px-2 py-1 rounded-full bg-rose-500/15 border border-rose-500/30 text-[10px] font-bold text-rose-300 whitespace-nowrap">
+              <button type="button" aria-haspopup="dialog" onClick={() => setPenaltyOpen(true)} className="relative after:absolute after:inset-x-0 after:top-1/2 after:-translate-y-1/2 after:h-11 inline-flex items-center gap-1 shrink-0 px-2 py-1 rounded-full bg-rose-500/15 border border-rose-500/30 text-[10px] font-bold text-rose-300 whitespace-nowrap">
                 −{Math.abs(latePenaltyValue)} {Math.abs(latePenaltyValue) === 1 ? 'pt' : 'pts'} if late <Info size={12} aria-hidden="true" />
               </button>
             )}
@@ -1703,14 +1713,9 @@ export default function App() {
               className="w-full px-4 py-2.5 rounded-xl bg-black/40 border border-white/15 text-base sm:text-sm text-white focus:outline-none focus:border-[#c8ff00]"
             />
           </div>
-          {dialogError && <p className="text-xs text-rose-400">{dialogError}</p>}
+          {dialogError && <p role="alert" className="text-xs text-rose-400">{dialogError}</p>}
           {copyChoice}
-          <button disabled={busy||!ready}
-            type="submit"
-            className="w-full py-3 rounded-xl bg-[#c8ff00] hover:bg-[#d8ff4d] text-black font-display font-extrabold text-sm"
-          >
-            {busy ? <BusyLabel>Creating…</BusyLabel> : 'Create League'}
-          </button>
+          <LeagueSubmit busy={busy} ready={ready} pending="Creating…" label="Create League" />
         </form>
       </ModernDialog>
 
@@ -1746,7 +1751,7 @@ export default function App() {
         </div> : <form onSubmit={handleJoinLeague} className="space-y-4">
           {joinPreview.status==='error' && <p role="alert">We couldn’t check this invite. Check your connection and try joining again.</p>}
           {joinPreview.status === 'not-found' && joinCode.trim().length >= 6 && (
-            <p className="text-xs text-amber-300 bg-amber-500/10 border border-amber-400/30 rounded-xl px-3 py-2">
+            <p role="alert" className="text-xs text-amber-300 bg-amber-500/10 border border-amber-400/30 rounded-xl px-3 py-2">
               Couldn&apos;t find a league with code <span className="font-mono-receipt font-bold">{joinCode.trim().toUpperCase()}</span>. Double-check for typos.
             </p>
           )}
@@ -1785,16 +1790,10 @@ export default function App() {
           </div>}
           <AvatarGrid selected={avatar || currentUser.avatarEmoji} onSelect={setAvatar} />
           <button type="button" className="text-sm underline" onClick={()=>setRestoreOpen(true)}>Already played? Restore your account</button>
-          {dialogError && <p className="text-xs text-rose-400">{dialogError}</p>}
+          {dialogError && <p role="alert" className="text-xs text-rose-400">{dialogError}</p>}
           {copyChoice}
-          <button disabled={busy||!ready}
-            type="submit"
-            className="w-full py-3 rounded-xl bg-[#c8ff00] hover:bg-[#d8ff4d] text-black font-display font-extrabold text-sm"
-          >
-            {busy ? <BusyLabel>Joining…</BusyLabel> : joinPreview.status === 'found' && joinPreview.league?.name
-              ? `Join ${joinPreview.league.name}`
-              : 'Join League'}
-          </button>
+          <LeagueSubmit busy={busy} ready={ready} pending="Joining…"
+            label={matched ? `Join ${matched.name}` : 'Join League'} />
         </form>}
       </ModernDialog>}
 
@@ -1906,7 +1905,7 @@ export default function App() {
               className="w-full px-4 py-2.5 rounded-xl bg-black/40 border border-white/15 text-base sm:text-sm text-white font-mono-receipt uppercase tracking-widest focus:outline-none focus:border-[#c8ff00]"
             />
           </div>
-          {dialogError && <p className="text-xs text-rose-400">{dialogError}</p>}
+          {dialogError && <p role="alert" className="text-xs text-rose-400">{dialogError}</p>}
           <button
             type="submit"
             disabled={restoring || !restoreCodeInput.trim()}
