@@ -821,14 +821,14 @@ export default function PredictionBuilder({
                           <button
                             type="button"
                             onClick={() => handleDeleteClick(pred.id)}
-                            aria-label={confirmDeleteId === pred.id ? 'Confirm delete prediction' : 'Delete prediction'}
+                            aria-label={confirmDeleteId === pred.id ? 'Tap again to delete' : 'Delete prediction'}
                             className={`rounded-lg transition-colors ${
                               confirmDeleteId === pred.id
-                                ? 'px-2.5 py-1.5 bg-rose-500 text-white text-[11px] font-bold whitespace-nowrap'
+                                ? 'delete-confirm w-20 min-h-11 px-1 py-1.5 bg-rose-500 text-black text-[11px] font-bold'
                                 : 'p-2 text-slate-500 hover:text-rose-400 hover:bg-rose-500/10'
                             }`}
                           >
-                            {confirmDeleteId === pred.id ? 'Delete?' : <Trash2 size={16} />}
+                            {confirmDeleteId === pred.id ? 'Tap again to delete' : <Trash2 size={16} />}
                           </button>
                         </div>
                       )}
