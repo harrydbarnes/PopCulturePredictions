@@ -168,7 +168,7 @@ dialog.modern-dialog::backdrop {
   }
 
   .tab-panel-enter {
-    animation: ob-fade-rise 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: ob-fade-rise 0.24s cubic-bezier(0.22, 1, 0.36, 1);
   }
 }
 
