@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { snapshot, changes, mergeChanges } from '../lib/activity';
+import { snapshot, changes, resumeItems } from '../lib/activity';
 export function useVisit(id, uid, members, picks, penalty, ready) {
   const key = 'pc27:activity:v1:' + id + ':' + uid;
   const [visit, setVisit] = useState(null);
@@ -50,21 +50,13 @@ export function useVisit(id, uid, members, picks, penalty, ready) {
         setVisit((last) => {
           if (last?.key === key && session === last.session) {
             if (!inShortResume) return last;
-            const merged = mergeChanges(last.items, changes(old, now, picks, uid));
-            if (!merged.changed) return last;
-            shortResumeUntilRef.current = 0;
-            return {
-              ...last,
-              time: Date.now(),
-              ranks: Object.keys(last.ranks).length ? last.ranks : old?.ranks || {},
-              items: merged.items,
-            };
+            return { ...last, items: resumeItems(last, old, now, picks, uid) };
           }
           return {
             key,
             session,
             time: Date.now(),
-            ranks: old?.ranks || {},
+            ranks: old?.ranks || now.ranks,
             items: changes(old, now, picks, uid),
           };
         });
