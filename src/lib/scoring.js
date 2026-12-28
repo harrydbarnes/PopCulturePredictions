@@ -294,6 +294,6 @@ export function copyable(list,uid,count){
 // Extract only the code. Never follow a pasted URL.
 export function parseJoinInput(value) {
   const input = value.trim();
-  const match = input.match(/[?&]join=([a-z0-9]{6})(?=[&#\s]|$)/i);
+  const match = input.match(/[?&]join=([a-z0-9]{6})(?=[&#\s]|[.,)!?;:'”’]+(?:\s|$)|$)/i);
   return (match?.[1] ?? input).toUpperCase().slice(0, 12);
 }
