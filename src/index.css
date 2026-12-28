@@ -509,3 +509,18 @@ dialog.modern-dialog::backdrop {
   50% { stroke-dasharray: 84 114; stroke-dashoffset: -28; }
   100% { stroke-dasharray: 1 114; stroke-dashoffset: -113.1; }
 }
+
+.skeleton { display: block; background: rgba(255,255,255,.09); }
+.delete-confirm { position: relative; overflow: hidden; }
+@media (prefers-reduced-motion: no-preference) {
+  .skeleton { animation: skeleton-pulse 1.4s ease-in-out infinite alternate; }
+  .content-arrive { animation: content-arrive .18s ease-out; }
+  .delete-confirm::after {
+    content: ''; position: absolute; inset: auto 0 0; height: 3px;
+    background: #09090f; transform-origin: left;
+    animation: delete-window 3.5s linear forwards;
+  }
+}
+@keyframes skeleton-pulse { to { opacity: .55; } }
+@keyframes content-arrive { from { opacity: 0; } }
+@keyframes delete-window { to { transform: scaleX(0); } }
