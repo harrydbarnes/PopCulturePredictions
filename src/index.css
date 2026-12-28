@@ -524,3 +524,11 @@ dialog.modern-dialog::backdrop {
 @keyframes skeleton-pulse { to { opacity: .55; } }
 @keyframes content-arrive { from { opacity: 0; } }
 @keyframes delete-window { to { transform: scaleX(0); } }
+
+@media (forced-colors: active) {
+  .skeleton {
+    forced-color-adjust: none;
+    background-color: GrayText;
+    animation: none;
+  }
+}
