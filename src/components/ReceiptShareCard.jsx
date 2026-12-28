@@ -154,7 +154,7 @@ export default function ReceiptShareCard({
   if (isEmpty && onMakePick) {
     const hasPicks = predictions.some(p => p.uid === member.uid);
     return (
-      <div id="receipt-share-controls" className="content-arrive squircle p-6 text-center bg-[#12121d]">
+      <div id="receipt-share-controls" className="content-arrive squircle border border-white/10 p-6 text-center bg-[#12121d]">
         <p className="mb-4 text-sm text-slate-300">Your receipt will appear here once you have an active pick.</p>
         <button type="button" onClick={onMakePick} className="rounded-xl px-4 py-3 bg-[#c8ff00] text-black font-bold">
           {hasPicks ? 'Make a replacement pick' : 'Make your first prediction'}
@@ -194,7 +194,7 @@ export default function ReceiptShareCard({
               disabled={sharing || downloading || isEmpty}
               className="flex-1 inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-full bg-[#c8ff00] !text-black disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold text-xs uppercase tracking-wider transition-colors"
             >
-              {sharing ? <Loader2 size={15} className="animate-spin" /> : <Share2 size={15} />}
+              {sharing ? <Loader2 size={15} className="motion-safe:animate-spin" /> : <Share2 size={15} />}
               {sharing ? 'Preparing...' : retry===signature?'Tap to open share sheet':'Share Receipt'}
             </button>
           )}
@@ -205,7 +205,7 @@ export default function ReceiptShareCard({
             disabled={sharing || downloading || isEmpty}
             className="flex-1 inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-full bg-white/10 !text-white disabled:opacity-40 disabled:cursor-not-allowed text-black font-bold text-xs uppercase tracking-wider transition-colors"
           >
-            {downloading ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />}
+            {downloading ? <Loader2 size={15} className="motion-safe:animate-spin" /> : <Download size={15} />}
             {downloading ? 'Saving…' : 'Save PNG'}
           </button>
         </div>
