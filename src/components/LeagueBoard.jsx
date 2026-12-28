@@ -438,7 +438,7 @@ export default function LeagueBoard({
                         )}
                       </div>
                       <p className="text-xs text-slate-400">
-                        {member.score.hits} {member.score.hits === 1 ? 'hit' : 'hits'} · {member.score.pending} pending · {member.score.count} {member.score.count === 1 ? 'pick' : 'picks'}
+                        {member.score.hits} {member.score.hits === 1 ? 'hit' : 'hits'} · {member.score.pending} pending · <span className="whitespace-nowrap">{member.score.count} {member.score.count === 1 ? 'pick' : 'picks'}</span>
                       </p>
                     </div>
                   </div>

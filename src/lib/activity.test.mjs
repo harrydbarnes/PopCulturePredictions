@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { changes, snapshot, recordChange } from './activity.js';
+import { changes, mergeChanges, resumeItems, unreadItems, snapshot, recordChange } from './activity.js';
 const members = ['a', 'b', 'c'].map((uid) => ({ uid, lockedInEarly: true }));
 const pick = {
   id: 'p',
@@ -48,4 +48,39 @@ test('edits and verdict reversals retain the actor and the previous event', () =
   );
   assert.equal(p.lastChange.by, 'a');
   assert.equal(p.lastChange.status, 'missed');
+});
+test('mergeChanges keeps unread items and surfaces updates from brief background switches', () => {
+  const first = [{ target: 'call-1', label: 'Hit' }];
+  assert.equal(mergeChanges(first, []).changed, false);
+  assert.equal(mergeChanges(first, [{ target: 'call-1', label: 'Hit' }]).changed, false);
+  const added = mergeChanges(first, [{ target: 'call-2', label: 'Missed' }]);
+  assert.equal(added.changed, true);
+  assert.deepEqual(
+    added.items.map((i) => [i.target, i.label]),
+    [
+      ['call-1', 'Hit'],
+      ['call-2', 'Missed'],
+    ],
+  );
+  const updated = mergeChanges(first, [{ target: 'call-1', label: 'Missed' }]);
+  assert.equal(updated.changed, true);
+  assert.deepEqual(updated.items, [{ target: 'call-1', label: 'Missed' }]);
+});
+
+test('quick returns compare with the original rank and remove net-zero movement', () => {
+  const at = rank => ({ ranks: { a: rank }, calls: {} });
+  const visit = { ranks: at(3).ranks, items: changes(at(3), at(1), [], 'a') };
+  visit.items = resumeItems(visit, at(1), at(2), [], 'a');
+  assert.equal(visit.items[0].label, 'Up 1 to #2');
+  assert.deepEqual(resumeItems(visit, at(2), at(3), [], 'a'), []);
+});
+
+test('dismissed events stay hidden while new picks and changed verdicts appear', () => {
+  const hit = { target: 'call-1', label: 'Hit' };
+  const dismissed = new Set([hit]);
+  const other = { target: 'call-2', label: 'Missed' };
+  const merged = mergeChanges([hit], [{ ...hit }, other]).items;
+  assert.deepEqual(unreadItems(merged, dismissed), [other]);
+  const correction = { ...hit, label: 'Back to pending' };
+  assert.deepEqual(unreadItems(mergeChanges(merged, [correction]).items, dismissed), [correction, other]);
 });

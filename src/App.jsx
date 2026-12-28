@@ -282,6 +282,7 @@ export default function App() {
   const [onboardingOpen, setOnboardingOpen] = useState(() => !inviteCode() && !introSeen);
   const inviteStory = joinLeagueOpen && inviteStep === 'story';
   const [onboardingKey, setOnboardingKey] = useState(0);
+  const [inviteAttempt, retryInvite] = useState(0);
   const [joinPreview, setJoinPreview] = useState({ status: 'idle', league: null });
   const [readyLeague,setReadyLeague] = useState(null)
   const [profileOpen, setProfileOpen] = useState(false);
@@ -463,7 +464,7 @@ export default function App() {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [joinLeagueOpen, joinCode, fbUser?.uid, localState.leagues]);
+  }, [joinLeagueOpen, joinCode, fbUser?.uid, localState.leagues, inviteAttempt]);
 
   // Unified data selectors
   const currentUser = useMemo(
@@ -557,7 +558,8 @@ export default function App() {
   const latePenaltyValue = getLeagueLatePenalty(activeLeague);
   const visit = useVisit(activeLeague?.id,currentUser.uid,members,predictions,latePenaltyValue,ready && !joinLeagueOpen);
   const [jump,setJump] = useState(null);
-  const welcome = inviteStep === 'welcome' && !['not-found','error'].includes(joinPreview.status);
+  const welcome = inviteStep === 'welcome' && joinPreview.status !== 'not-found';
+  const inviteFailed = joinPreview.status === 'error' || Boolean(loadError);
   const matched = joinPreview.status === 'found' && joinPreview.league;
   const isEffectivelyLocked = countdown.locked && !activeLeague?.unlocked;
   const vetoGrace=getVetoGraceInfo(predictions,currentUser.uid,members.length,Math.max(clock,Date.now()))
@@ -1320,7 +1322,7 @@ export default function App() {
         {/* 2027 Lock Countdown Bar (hidden on Receipt so receipt starts higher on screen) */}
         {activeTab !== 'receipt' && (
           <div
-            className={`mb-5 px-3.5 py-2 rounded-2xl border flex items-center justify-between gap-2 text-[11px] sm:text-xs font-mono-receipt ${
+            className={`countdown-bar mb-5 px-3.5 py-2 rounded-2xl border flex items-center justify-between gap-2 text-[11px] sm:text-xs font-mono-receipt ${
               countdown.locked && activeLeague?.unlocked
                 ? 'bg-amber-500/10 border-amber-400/35 text-amber-200'
                 : isEffectivelyLocked
@@ -1328,7 +1330,7 @@ export default function App() {
                 : 'bg-[#c8ff00]/10 border-[#c8ff00]/30 text-[#e8ff8a]'
             }`}
           >
-            <div className="flex items-center gap-1.5 font-bold min-w-0 truncate">
+            <div className="flex items-center gap-1.5 font-bold min-w-0">
               {countdown.locked && activeLeague?.unlocked ? (
                 <Unlock size={13} className="text-amber-300 shrink-0" />
               ) : isEffectivelyLocked ? (
@@ -1336,7 +1338,7 @@ export default function App() {
               ) : (
                 <Hourglass size={13} className="text-[#c8ff00] shrink-0" />
               )}
-              <span className="truncate">
+              <span>
                 {countdown.locked && activeLeague?.unlocked ? (
                   'Unlocked by host — slips open'
                 ) : isEffectivelyLocked ? (
@@ -1345,10 +1347,15 @@ export default function App() {
                     : isVetoWindowOpen()
                     ? '2027 slips locked · veto open until 5 Jan'
                     : '2027 slips locked — watch the chaos unfold'
-                ) : countdown.days > 0 ? (
-                  `${countdown.days}d ${countdown.hours}h — what you waiting for?`
                 ) : (
-                  `${countdown.hours}h ${countdown.minutes}m — what you waiting for?`
+                  <>
+                    <span className="countdown-short">
+                      Picks lock in {countdown.days > 0 ? `${countdown.days}d ${countdown.hours}h` : `${countdown.hours}h ${countdown.minutes}m`}
+                    </span>
+                    <span className="countdown-long">
+                      Locks in {countdown.days > 0 ? `${countdown.days}d ${countdown.hours}h` : `${countdown.hours}h ${countdown.minutes}m`} - what you waiting for?
+                    </span>
+                  </>
                 )}
               </span>
             </div>
@@ -1588,20 +1595,25 @@ export default function App() {
         {welcome ? <div className="text-center">
           <div className="invite-ticket text-left">
             <div className="font-mono-receipt text-xs font-bold tracking-widest">POPCULTURE / 2027</div>
-            <p className="font-display text-2xl font-extrabold leading-tight my-4 break-words">{matched ? matched.name : 'Opening your invite…'}</p>
+            <p className="font-display text-2xl font-extrabold leading-tight my-4 break-words">{inviteFailed ? 'Invite on hold' : matched ? matched.name : 'Opening your invite…'}</p>
             <div className="flex justify-between border-t border-dashed border-black/50 pt-3 text-xs font-mono-receipt font-bold">
               <span>ADMIT ONE</span><span>12 CREDITS</span>
             </div>
           </div>
-          <p className="my-5 text-lg font-bold">Can you call 2027?</p>
+          {inviteFailed ? <p className="my-5" role="alert">We couldn’t check your invite. Check your connection and try again.</p>
+            : <p className="my-5 text-lg font-bold">Can you call 2027?</p>}
           {matched && !isBefore2027Lock() && !matched.unlocked &&
            <p className="text-sm text-amber-200 mb-3">Late entry · 48 hours to make your picks · {getLeagueLatePenalty(matched)} pts overall</p>}
-          <button type="button" disabled={!matched || !ready} className="w-full rounded-xl bg-[#c8ff00] text-black py-3 font-display font-bold disabled:opacity-50"
-            onClick={() => setInviteStep(introSeen ? 'form' : 'story')}>
-            {matched ? 'Let’s play' : 'Checking invite…'}
+          <button type="button" disabled={!inviteFailed && (!matched || !ready)} className="w-full rounded-xl bg-[#c8ff00] text-black py-3 font-display font-bold disabled:opacity-50"
+            onClick={() => {
+              if (loadError) return window.location.reload();
+              if (inviteFailed) return retryInvite(n => n + 1);
+              setInviteStep(introSeen ? 'form' : 'story');
+            }}>
+            {inviteFailed ? 'Retry invite' : matched ? 'Let’s play' : 'Checking invite…'}
           </button>
           <button type="button" className="mt-2 text-sm p-3 text-slate-300 underline" onClick={()=>setRestoreOpen(true)}>Already played? Restore your account</button>
-          {loadError && <p role="alert">Couldn’t connect. Refresh to retry.</p>}
+
         </div> : <form onSubmit={handleJoinLeague} className="space-y-4">
           {joinPreview.status==='error' && <p role="alert">We couldn’t check this invite. Check your connection and try joining again.</p>}
           {joinPreview.status === 'not-found' && joinCode.trim().length >= 6 && (

@@ -48,7 +48,7 @@ export default function PredictionBuilder({
   onOpenReceipt,leagueId,late,penalty,isHost,members,
 }) {
   const key='pc27:draft:'+currentUser.uid+':'+(leagueId||'staging')
-  const [draft]=useState(()=>{try{return JSON.parse(sessionStorage.getItem(key))||{}}catch{return {}}})
+  const [draft]=useState(()=>{try{return JSON.parse(localStorage.getItem(key))||{}}catch{return {}}})
   const [status,setStatus]=useState('all')
   const [expanded,expand]=useState(false)
   const [text, setText] = useState(draft.text??'');
@@ -57,8 +57,8 @@ export default function PredictionBuilder({
   const [submitting, setSubmitting] = useState(false);
   const [shameStep, setShameStep] = useState(-1);
   const [shameSource, setShameSource] = useState('add');
-  const [editingId, setEditingId] = useState(draft.editingId??null);
-  const [editText, setEditText] = useState(draft.editText??'');
+  const [editingId, setEditingId] = useState(isLocked ? null : draft.editingId ?? null);
+  const [editText, setEditText] = useState(isLocked ? '' : draft.editText ?? '');
   const [editCategoryId, setEditCategoryId] = useState(draft.editCategoryId??'music');
   const [editTier, setEditTier] = useState(draft.editTier??'bold');
   const [savingEdit, setSavingEdit] = useState(false);
@@ -73,9 +73,15 @@ export default function PredictionBuilder({
   const deleteResetRef = useRef(null);
 
   useEffect(()=>{
-    try{if(text||editingId)sessionStorage.setItem(key,JSON.stringify({text,categoryId,tier,editingId,editText,editCategoryId,editTier}))
-    else sessionStorage.removeItem(key)}catch{/* Optional browser storage */}
+    try{if(text||editingId)localStorage.setItem(key,JSON.stringify({text,categoryId,tier,editingId,editText,editCategoryId,editTier}))
+    else localStorage.removeItem(key)}catch{/* Optional browser storage */}
   },[text,categoryId,tier,editingId,editText,editCategoryId,editTier,key])
+  useEffect(() => {
+    if (isLocked) {
+      setEditingId(null);
+      setEditText('');
+    }
+  }, [isLocked]);
   const myPredictions = predictions.filter((p) => p.uid === currentUser.uid);
   const potential=myPredictions.reduce((sum,p)=>sum+getPotentialPoints(p,memberCount),0);
   const selectedCategory = getCategoryById(categoryId);
@@ -276,18 +282,6 @@ export default function PredictionBuilder({
       {full&&<section className="squircle border border-[#c8ff00]/30 bg-[#12121d] p-5 space-y-3">
         <h2 className="font-display text-xl text-[#c8ff00]">You’re all set.</h2>
         <p>{myPredictions.filter(p=>!isPredictionVetoed(p,memberCount)).length} picks · 12 credits spent · {potential} pts possible</p>
-        {showRecoveryNudge && leagueId && <div className="border-y border-white/10 py-3 text-sm">
-          <p className="font-bold flex items-center gap-2"><KeyRound size={16}/>Keep your slip safe</p>
-          <p className="mt-1 text-slate-300">Switching phones or browsers? Save your private recovery code to get your picks back. Keep it out of the group chat.</p>
-          {showCode && <div className="mt-3 rounded-xl bg-black/40 p-3 flex flex-wrap items-center justify-between gap-2">
-            <code className="select-all font-mono-receipt text-[#c8ff00]">{recoveryCode}</code>
-            <button type="button" className="bg-white/10 rounded-lg px-3 py-2" onClick={onCopyCode}>{copiedCode?'Copied':'Copy'}</button>
-          </div>}
-          <div className="flex flex-wrap gap-3">
-            <button type="button" className="py-3 text-[#c8ff00] font-bold" aria-expanded={showCode} onClick={()=>setShowCode(v=>!v)}>{showCode?'Hide code':'View code'}</button>
-            <button type="button" className="py-3 text-slate-300" onClick={onDismissRecoveryNudge}>I’ve saved it</button>
-          </div>
-        </div>}
         <button type="button" className="bg-[#c8ff00] text-black p-3 rounded-xl font-bold w-full" onClick={onOpenReceipt}>Print my receipt</button>
         <button type="button" className="w-full rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 py-3 text-sm font-bold" aria-controls="pick-composer" aria-expanded={expanded} onClick={()=>expand(!expanded)}>{expanded?'Hide prediction form':'Show prediction form'}</button>
       </section>}
@@ -590,6 +584,13 @@ export default function PredictionBuilder({
             <h2 className="font-display text-2xl font-extrabold text-white mt-0.5">
               {formatPossessive(currentUser.displayName)} Picks
             </h2>
+            {canAddPick && (
+              <p className="text-xs text-slate-400 mt-1">
+                {leagueId
+                  ? 'Each pick saves automatically — no final submit needed.'
+                  : 'Drafts save on this device until you join a league.'}
+              </p>
+            )}
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {!isLocked && myPredictions.length > 0 && onClearPredictions && (
@@ -612,7 +613,18 @@ export default function PredictionBuilder({
           </div>
         </div>
 
-        {/* One-time dismissible Recovery Code nudge */}
+        {showRecoveryNudge && leagueId && myPredictions.length > 0 && <div className="border-y border-white/10 py-3 text-sm">
+          <p className="font-bold flex items-center gap-2"><KeyRound size={16}/>Keep your slip safe</p>
+          {showCode && <p className="mt-1 text-slate-300">Switching phones or browsers? Save your private recovery code to get your picks back. Keep it out of the group chat.</p>}
+          {showCode && <div className="mt-3 rounded-xl bg-black/40 p-3 flex flex-wrap items-center justify-between gap-2">
+            <code className="select-all font-mono-receipt text-[#c8ff00]">{recoveryCode}</code>
+            <button type="button" className="bg-white/10 rounded-lg px-3 py-2" onClick={onCopyCode}>{copiedCode?'Copied':'Copy'}</button>
+          </div>}
+          <div className="flex flex-wrap gap-3">
+            <button type="button" className="py-3 text-[#c8ff00] font-bold" aria-expanded={showCode} onClick={()=>setShowCode(v=>!v)}>{showCode?'Hide code':'View code'}</button>
+            <button type="button" className="py-3 text-slate-300" onClick={onDismissRecoveryNudge}>I’ve saved it</button>
+          </div>
+        </div>}
         {myPredictions.length>0&&<StatusFilter value={status} onChange={setStatus}/>}
         {myPredictions.length&&!visible.length?<p>No matching picks.</p>:myPredictions.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-white/15 p-10 text-center text-slate-400">
@@ -629,7 +641,7 @@ export default function PredictionBuilder({
               const vetoed = isPredictionVetoed(pred, memberCount);
               const earned = getPredictionPoints(pred, memberCount);
               const editAvailableCredits = remainingCredits + (tierInfo.cost || 1);
-              const isEditing = editingId === pred.id;
+              const isEditing = !isLocked && editingId === pred.id;
               return (
                 <li
                   key={pred.id}
