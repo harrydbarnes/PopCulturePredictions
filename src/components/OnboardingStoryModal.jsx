@@ -4,7 +4,7 @@ import {
   ChevronRight,
   LogIn,
   PlusCircle,
-  Sparkles,
+  Trophy,
   X,
 } from 'lucide-react';
 import { attachDialogFallbacks, closeTopLayerDialog } from '../lib/modernUi';
@@ -340,7 +340,7 @@ export default function OnboardingStoryModal({
 
             {inviteLeagueName && (
               <span className="inline-flex max-w-full break-words items-center gap-1.5 px-3 py-1 rounded-full bg-[#c8ff00]/15 border border-[#c8ff00]/35 text-[11px] font-mono-receipt font-bold text-[#c8ff00] mb-2">
-                <Sparkles size={12} /> <span className="truncate">{inviteLeagueName}</span>
+                <Trophy size={14} aria-hidden="true" className="shrink-0" /> <span className="truncate">{inviteLeagueName}</span>
               </span>
             )}
             <h3 className="font-display text-xl sm:text-2xl font-extrabold text-white leading-tight">
@@ -540,7 +540,7 @@ export default function OnboardingStoryModal({
                   onClick={() => dismissWith(inviteLeagueName ? undefined : onStartPicking)}
                   className="w-full min-h-[46px] px-4 py-3 rounded-xl bg-[#c8ff00] hover:bg-[#d8ff4d] text-black font-display font-extrabold text-sm transition-colors"
                 >
-                  {inviteLeagueName ? 'Create my player' : 'Start Picking'}
+                  {inviteLeagueName ? 'Set up my profile' : 'Start Picking'}
                 </button>
               ) : (
                 <>
