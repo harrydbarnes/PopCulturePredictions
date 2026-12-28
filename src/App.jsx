@@ -272,15 +272,15 @@ export default function App() {
   const pendingInviteRef = useRef(
     Boolean(inviteCode())
   );
-  const [onboardingOpen, setOnboardingOpen] = useState(() => {
-    if (inviteCode()) return false;
+  const [introSeen, setIntroSeen] = useState(() => {
     try {
-      return localStorage.getItem(ONBOARDING_SEEN_KEY) !== '1';
+      return localStorage.getItem(ONBOARDING_SEEN_KEY) === '1';
     } catch {
       return false;
     }
   });
-  const [onboardingWelcomeLeague, setOnboardingWelcomeLeague] = useState('');
+  const [onboardingOpen, setOnboardingOpen] = useState(() => !inviteCode() && !introSeen);
+  const inviteStory = joinLeagueOpen && inviteStep === 'story';
   const [onboardingKey, setOnboardingKey] = useState(0);
   const [joinPreview, setJoinPreview] = useState({ status: 'idle', league: null });
   const [readyLeague,setReadyLeague] = useState(null)
@@ -298,7 +298,8 @@ export default function App() {
 
   const markOnboardingSeen = useCallback(() => {
     setOnboardingOpen(false);
-    setOnboardingWelcomeLeague('');
+    setIntroSeen(true);
+    setInviteStep(step => step === 'story' ? 'form' : step);
     try {
       localStorage.setItem(ONBOARDING_SEEN_KEY, '1');
     } catch {
@@ -306,8 +307,7 @@ export default function App() {
     }
   }, []);
 
-  const openOnboarding = useCallback((leagueName = '') => {
-    setOnboardingWelcomeLeague(leagueName || '');
+  const openOnboarding = useCallback(() => {
     setOnboardingKey((k) => k + 1);
     setOnboardingOpen(true);
   }, []);
@@ -1078,15 +1078,8 @@ export default function App() {
           ? `Joined ${joinedLeagueName} as ${user.displayName}!`
           : `Joined league as ${user.displayName}!`
       );
-      let seen = false;
-      try {
-        seen = localStorage.getItem(ONBOARDING_SEEN_KEY) === '1';
-      } catch {
-        seen = false;
-      }
-      if (!seen) {
-        setTimeout(() => openOnboarding(joinedLeagueName), 180);
-      }
+      routed.current = true;
+      switchTab('picks');
     } catch (err) {
       setDialogError(err.message || 'Could not join league.');
     }finally{setBusy(false)}
@@ -1584,9 +1577,10 @@ export default function App() {
         </form>
       </ModernDialog>
 
-      {/* Join League Dialog */}
-      <ModernDialog
-        open={joinLeagueOpen}
+      {/* Keep the invite active while the story replaces the native join dialog. */}
+      {joinLeagueOpen && !inviteStory && (!welcome || loadError || (leaguesReady &&
+        !leagues.some(l => l.code?.toUpperCase() === joinCode.trim().toUpperCase()))) && <ModernDialog
+        open
         onClose={handleJoinDialogClose}
         title={welcome ? 'You’re invited' : matched ? 'Your player card' : 'Join a league'}
         subtitle={!welcome && matched ? 'Choose how you’ll appear in '+matched.name+'.' : undefined}
@@ -1599,13 +1593,12 @@ export default function App() {
               <span>ADMIT ONE</span><span>12 CREDITS</span>
             </div>
           </div>
-          <p className="mt-5 text-lg font-bold">What will happen in 2027?</p>
-          <p className="my-3 text-sm leading-relaxed text-slate-300">Make your predictions with 12 credits. Bolder calls earn more if you’re right. Beat your mates on points to win.</p>
+          <p className="my-5 text-lg font-bold">Can you call 2027?</p>
           {matched && !isBefore2027Lock() && !matched.unlocked &&
            <p className="text-sm text-amber-200 mb-3">Late entry · 48 hours to make your picks · {getLeagueLatePenalty(matched)} pts overall</p>}
           <button type="button" disabled={!matched || !ready} className="w-full rounded-xl bg-[#c8ff00] text-black py-3 font-display font-bold disabled:opacity-50"
-            onClick={()=>{setInviteStep('form');requestAnimationFrame(()=>document.getElementById('join-display-name')?.focus())}}>
-            {matched ? 'Choose my name' : 'Checking invite…'}
+            onClick={() => setInviteStep(introSeen ? 'form' : 'story')}>
+            {matched ? 'Let’s play' : 'Checking invite…'}
           </button>
           <button type="button" className="mt-2 text-sm p-3 text-slate-300 underline" onClick={()=>setRestoreOpen(true)}>Already played? Restore your account</button>
           {loadError && <p role="alert">Couldn’t connect. Refresh to retry.</p>}
@@ -1663,7 +1656,7 @@ export default function App() {
               : 'Join League'}
           </button>
         </form>}
-      </ModernDialog>
+      </ModernDialog>}
 
       {/* Profile Dialog */}
       <ModernDialog
@@ -1837,15 +1830,15 @@ export default function App() {
       </ModernDialog>
 
       {/* Onboarding Story Intro (lazy-loaded on first visit or replay) */}
-      {onboardingOpen && (
+      {(onboardingOpen || inviteStory) && (
         <Suspense fallback={null}>
           <OnboardingStoryModal
             key={onboardingKey}
-            open={onboardingOpen}
+            open
             onClose={markOnboardingSeen}
             hasLeague={Boolean(activeLeague)}
-            penalty={latePenaltyValue}
-            welcomeLeagueName={onboardingWelcomeLeague}
+            penalty={inviteStory ? getLeagueLatePenalty(matched) : latePenaltyValue}
+            inviteLeagueName={inviteStory ? matched.name : ''}
             onCreateLeague={() => {
               setDialogError('');
               setCreateLeagueOpen(true);
