@@ -441,8 +441,10 @@ dialog.modern-dialog::backdrop {
   padding: 1.25rem;
   border-radius: 1rem;
   transform: rotate(-1.5deg);
-  mask: radial-gradient(circle at 0 69%, transparent 8px, black 9px)
-    intersect, radial-gradient(circle at 100% 69%, transparent 8px, black 9px);
+  /* Bottom padding + stub padding + one line of text. */
+  --tear: calc(100% - 3rem);
+  mask: radial-gradient(circle at 0 var(--tear), transparent 8px, black 9px)
+    intersect, radial-gradient(circle at 100% var(--tear), transparent 8px, black 9px);
 }
 .league-panel [tabindex="-1"]:focus { outline: 2px solid #c8ff00; outline-offset: 3px; }
 .hit-burst { position:relative; display:inline-block; --reach: 88px; }
