@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  parseJoinInput,
   getVetoThreshold,
   isVetoWindowOpen,
   getVetoGraceInfo,
@@ -55,4 +56,20 @@ test('copies start fresh, no premature awards', () => {
   assert.deepEqual(Object.keys(picks[0]), ['text', 'category', 'emoji', 'tier']);
   assert.deepEqual(highlights([{ uid: 'a' }], [], 0).awards, []);
   assert.ok(!highlights([{ uid: 'a' }], [call], 0).awards.some((a) => a.title === 'All Talk'));
+});
+
+test('pasted invite links and codes use the same six-character code', () => {
+  assert.equal(parseJoinInput(' abc123 '), 'ABC123');
+  assert.equal(parseJoinInput('https://example.org/?join=abc123'), 'ABC123');
+  assert.equal(parseJoinInput('https://example.org/?from=chat&join=AbC123#top'), 'ABC123');
+  assert.notEqual(parseJoinInput('https://example.org/?join=abc1234'), 'ABC123');
+});
+
+test('invite links tolerate chat punctuation without accepting longer codes', () => {
+  for (const suffix of ['.', ',', ')', '!', '?', ').', '!”', ', see you there']) {
+    assert.equal(parseJoinInput('https://example.org/?join=AB12CD' + suffix), 'AB12CD');
+  }
+  for (const suffix of ['7', 'X.', '.extra']) {
+    assert.notEqual(parseJoinInput('https://example.org/?join=AB12CD' + suffix), 'AB12CD');
+  }
 });

@@ -1,6 +1,8 @@
 import React, { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Trophy,
+  Loader2,
+  Info,
   Receipt,
   ListChecks,
   User,
@@ -14,7 +16,7 @@ import {
   Unlock,
 } from 'lucide-react';
 import {copyIntoLeague} from './lib/leagueStore'
-import {copyable,lateEntrant,CONFIDENCE_TIERS,getUsedCredits} from './lib/scoring'
+import {parseJoinInput,copyable,lateEntrant,CONFIDENCE_TIERS,getUsedCredits} from './lib/scoring'
 import {CatchUp, HitStamp} from './components/Activity'
 import {useVisit} from './components/useVisit'
 import {recordChange} from './lib/activity'
@@ -67,6 +69,64 @@ function ProgressCircle({ label }) {
         <circle cx="20" cy="20" r="18" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" />
       </svg>
     </span>
+  );
+}
+
+function LeagueSkeleton() {
+  return (
+    <div role="status" className="squircle border border-white/10 bg-[#12121d] p-5">
+      <span className="sr-only">Loading league</span>
+      <div aria-hidden="true" className="space-y-5">
+        <div className="skeleton h-5 w-2/5 rounded-full" />
+        {[1, 2, 3].map(row => (
+          <div key={row} className="flex items-center gap-3">
+            <span className="skeleton size-9 rounded-full" />
+            <span className="skeleton h-3 w-1/3 rounded-full" />
+            <span className="skeleton h-4 w-10 rounded-full ml-auto" />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function LeagueSubmit({ busy, ready, pending, label }) {
+  return (
+    <div>
+      <button type="submit" disabled={busy || !ready} aria-busy={busy} aria-label={label}
+        className="w-full py-3 rounded-xl bg-[#c8ff00] hover:bg-[#d8ff4d] text-black font-display font-extrabold text-sm">
+        {busy ? (
+          <span aria-hidden="true" className="inline-flex items-center gap-2">
+            <Loader2 size={16} className="motion-safe:animate-spin" />{pending}
+          </span>
+        ) : label}
+      </button>
+      <span className="sr-only" role="status">{busy ? pending : ''}</span>
+    </div>
+  );
+}
+
+const welcomeKey = (uid, id) => 'pc27:welcome:' + uid + ':' + id;
+
+function finishWelcome(uid, id) {
+  try { localStorage.removeItem(welcomeKey(uid, id)); } catch { /* Optional storage */ }
+}
+
+function FirstPickWelcome({ member, league, count }) {
+  const key = welcomeKey(member.uid, league.id);
+  const [show] = useState(() => {
+    try { return localStorage.getItem(key) === '1'; } catch { return false; }
+  });
+  if (!show) return null;
+  return (
+    <section className="mb-4 squircle border border-[#c8ff00]/25 bg-[#c8ff00]/5 p-4 break-words">
+      <h2 className="font-display font-extrabold text-lg">You’re in, {member.displayName}!</h2>
+      <p className="flex items-center gap-2 text-[#c8ff00] text-sm font-bold my-1">
+        <Trophy size={15} aria-hidden="true" className="shrink-0" />
+        <span className="min-w-0">{league.name} · {count} {count === 1 ? 'player' : 'players'}</span>
+      </p>
+      <p className="text-sm text-slate-300">You’ve got {MAX_SLIP_CREDITS} credits. Make them count.</p>
+    </section>
   );
 }
 
@@ -129,13 +189,14 @@ function AvatarGrid({ selected, onSelect }) {
             aria-label={AVATAR_LABELS[em] || em}
             aria-pressed={selected === em}
             onClick={() => onSelect(em)}
-            className={`w-full h-11 rounded-xl text-lg flex items-center justify-center border transition-colors ${
+            className={`relative w-full h-11 rounded-xl text-lg flex items-center justify-center border transition-colors ${
               selected === em
                 ? 'bg-[#c8ff00]/20 border-[#c8ff00]'
                 : 'bg-white/5 border-white/10 hover:bg-white/10'
             }`}
           >
             <span aria-hidden="true">{em}</span>
+            {selected === em && <Check size={14} strokeWidth={3} aria-hidden="true" className="absolute -top-1 -right-1 rounded-full bg-[#c8ff00] text-black p-0.5" />}
           </button>
         ))}
       </div>
@@ -162,6 +223,7 @@ export default function App() {
  const [leaguesReady,setLeaguesReady]=useState(!isFirebaseConfigured)
  const [loadError,setLoadError]=useState(false)
  const [failedImports, setFailedImports] = useState({})
+ const [penaltyOpen, setPenaltyOpen] = useState(false);
  const [busy,setBusy]=useState(false)
  const [copy,setCopy]=useState(true)
  const [avatar,setAvatar]=useState('')
@@ -565,6 +627,7 @@ export default function App() {
     if (!job.picks.length) return true;
     try {
       await copyIntoLeague(id, user, job.picks);
+      finishWelcome(user.uid, id);
     } catch {
       setFailedImports(old => ({ ...old, [id]: job }));
       return false;
@@ -703,6 +766,7 @@ export default function App() {
           emoji,
           tier,
         },refunds);
+        finishWelcome(currentUser.uid, targetLeagueId);
 
         showToast(<span className="ink-mark">{{safe:'SAFE',bold:'BOLD',wildcard:'BIG PUNT'}[tier]} · Added to receipt</span>, 'stamp');
         return true;
@@ -1104,7 +1168,10 @@ export default function App() {
   const handleJoinLeague = async (e) => {
     e.preventDefault();
     const code = joinCode.trim().toUpperCase();
-    if (!code) return;
+    if (!/^[A-Z0-9]{6}$/.test(code)) {
+      setDialogError('Enter your six-character invite code or paste the invite link.');
+      return;
+    }
     setDialogError('');
 
     try {
@@ -1115,7 +1182,10 @@ export default function App() {
       if (isFirebaseConfigured) {
         if(avatar){user.avatarEmoji=avatar;localStorage.setItem('popculture_2027_avatar_emoji',avatar);setFbUser({...user})}
         const joined = await joinFirestoreLeagueByCode({ code, user });
-        if (!leagues.some(l => l.id === joined.id)) await importPicks(joined.id, user)
+        if (!leagues.some(l => l.id === joined.id)) {
+          try { localStorage.setItem(welcomeKey(user.uid, joined.id), '1'); } catch { /* Optional storage */ }
+          await importPicks(joined.id, user);
+        }
         setFbActiveLeagueId(joined.id);
         joinedLeagueName = joined.name || '';
       } else {
@@ -1131,11 +1201,7 @@ export default function App() {
       setJoinCode('');
       setJoinLeagueOpen(false);
       setAvatar('');
-      showToast(
-        joinedLeagueName
-          ? `Joined ${joinedLeagueName} as ${user.displayName}!`
-          : `Joined league as ${user.displayName}!`
-      );
+      showToast(<span className="ink-mark max-w-full break-words">{joinedLeagueName ? `YOU’RE IN · ${joinedLeagueName}` : 'YOU’RE IN'}</span>, 'stamp');
       routed.current = true;
       switchTab('picks');
     } catch (err) {
@@ -1295,6 +1361,11 @@ export default function App() {
 
             {/* Right Profile Trigger (emoji + first name on mobile, full name on sm+) */}
             <div className="flex items-center min-w-0 sm:order-3 sm:shrink-0">
+              {currentUser.uid === 'loading' && !loadError ? (
+                <span className="skeleton rounded-full h-[38px] w-20 sm:w-28" role="status">
+                  <span className="sr-only">Loading profile</span>
+                </span>
+              ) : (
               <button
                 type="button"
                 onClick={openProfileDialog}
@@ -1309,6 +1380,7 @@ export default function App() {
                 <span className="hidden sm:inline max-w-[110px] truncate">{currentUser.displayName}</span>
                 <User size={13} className="hidden sm:inline text-slate-400 shrink-0" />
               </button>
+              )}
             </div>
           </div>
 
@@ -1418,9 +1490,9 @@ export default function App() {
               </span>
             </div>
             {!countdown.locked && latePenaltyValue < 0 && (
-              <span className="shrink-0 px-2 py-0.5 rounded-full bg-rose-500/15 border border-rose-500/30 text-[10px] font-bold text-rose-300 whitespace-nowrap">
-                −{Math.abs(latePenaltyValue)} {Math.abs(latePenaltyValue) === 1 ? 'pt' : 'pts'} if late
-              </span>
+              <button type="button" aria-haspopup="dialog" onClick={() => setPenaltyOpen(true)} className="relative after:absolute after:inset-x-0 after:top-1/2 after:-translate-y-1/2 after:h-11 inline-flex items-center gap-1 shrink-0 px-2 py-1 rounded-full bg-rose-500/15 border border-rose-500/30 text-[10px] font-bold text-rose-300 whitespace-nowrap">
+                −{Math.abs(latePenaltyValue)} {Math.abs(latePenaltyValue) === 1 ? 'pt' : 'pts'} if late <Info size={12} aria-hidden="true" />
+              </button>
             )}
           </div>
         )}
@@ -1467,7 +1539,7 @@ export default function App() {
                 }}
                 className="inline-flex items-center gap-1.5 min-h-[42px] px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-semibold text-slate-300"
               >
-                <KeyRound size={14} /> Restore Code
+                <KeyRound size={14} /> Restore account
               </button>
             </div>
           </div>
@@ -1482,10 +1554,14 @@ export default function App() {
         {importFailed && !hosting && <div role="alert" className="mb-4 p-4 rounded-xl bg-amber-400/10">
           Your league is ready, but copying failed. Original picks are unchanged.{retryButton}
         </div>}
-        {!ready ? <div className="grid place-items-center py-8">
+        {!ready ? (activeTab === 'league' && leaguesReady && activeLeague && !loadError ? <LeagueSkeleton /> : <div className="grid place-items-center py-8">
           {loadError ? <p role="alert">Could not connect. Refresh to retry.</p> : <ProgressCircle label="Loading your leagues" />}
-        </div> :
+        </div>) :
         <div key={activeTab+':'+activeLeague?.id} id="view-heading" tabIndex={-1} className="outline-none tab-panel-enter">
+          {activeTab === 'picks' && activeLeague && (!isEffectivelyLocked || late) && !predictions.some(p => p.uid === currentUser.uid) && (
+            <FirstPickWelcome key={welcomeKey(currentUser.uid, activeLeague.id)} member={myMemberRecord}
+              league={activeLeague} count={members.length} />
+          )}
           {activeTab === 'picks' && (
             <PredictionBuilder members={members} isHost={activeLeague?.createdBy === currentUser.uid} key={currentUser.uid+activeLeague?.id} leagueId={activeLeague?.id} late={late} penalty={latePenaltyValue}
               predictions={predictions}
@@ -1510,7 +1586,7 @@ export default function App() {
           {activeTab === 'league' && activeLeague && (
             <Suspense
               fallback={
-                <div className="grid place-items-center py-8"><ProgressCircle label="Loading league" /></div>
+                <LeagueSkeleton />
               }
             >
               <LeagueBoard
@@ -1561,6 +1637,8 @@ export default function App() {
               >
                 <ReceiptShareCard key={activeLeague?.id}
                   member={myMemberRecord}
+                  onMakePick={!activeLeague || !isEffectivelyLocked || late || vetoGrace.active
+                    ? () => switchTab('picks', { scrollTargetSelector: '#pick-composer' }) : undefined}
                   predictions={predictions}
                   league={activeLeague}
                   memberCount={members.length}
@@ -1577,6 +1655,11 @@ export default function App() {
         }
       </main>
       </>}
+      {penaltyOpen && <ModernDialog open title="Late entry" onClose={() => setPenaltyOpen(false)}>
+        <p className="text-sm text-slate-300">Save at least one pick before midnight UTC on 1 January 2027 to avoid the penalty.</p>
+        <p className="mt-3 text-sm">If your first pick is late, {Math.abs(latePenaltyValue)} {latePenaltyValue === -1 ? 'point is' : 'points are'} deducted once from your total, regardless of how many picks you make.</p>
+        <p className="mt-3 text-sm text-slate-300">New players joining after the deadline have 48 hours to make their picks. Existing members need the host to reopen entries or a veto refund to add picks.</p>
+      </ModernDialog>}
       {hosting&&<ModernDialog open title="You’re the host!" onClose={()=>setHosting(null)} subtitle="Settle disputes, adjust late penalties or reopen slips in league settings.">
         <p>{hosting.name} · {hosting.code}</p>
         {hosting.failed&&<p role="alert">Could not copy picks. Originals are unchanged.{retryButton}</p>}
@@ -1630,14 +1713,9 @@ export default function App() {
               className="w-full px-4 py-2.5 rounded-xl bg-black/40 border border-white/15 text-base sm:text-sm text-white focus:outline-none focus:border-[#c8ff00]"
             />
           </div>
-          {dialogError && <p className="text-xs text-rose-400">{dialogError}</p>}
+          {dialogError && <p role="alert" className="text-xs text-rose-400">{dialogError}</p>}
           {copyChoice}
-          <button disabled={busy||!ready}
-            type="submit"
-            className="w-full py-3 rounded-xl bg-[#c8ff00] hover:bg-[#d8ff4d] text-black font-display font-extrabold text-sm"
-          >
-            Create League
-          </button>
+          <LeagueSubmit busy={busy} ready={ready} pending="Creating…" label="Create League" />
         </form>
       </ModernDialog>
 
@@ -1673,7 +1751,7 @@ export default function App() {
         </div> : <form onSubmit={handleJoinLeague} className="space-y-4">
           {joinPreview.status==='error' && <p role="alert">We couldn’t check this invite. Check your connection and try joining again.</p>}
           {joinPreview.status === 'not-found' && joinCode.trim().length >= 6 && (
-            <p className="text-xs text-amber-300 bg-amber-500/10 border border-amber-400/30 rounded-xl px-3 py-2">
+            <p role="alert" className="text-xs text-amber-300 bg-amber-500/10 border border-amber-400/30 rounded-xl px-3 py-2">
               Couldn&apos;t find a league with code <span className="font-mono-receipt font-bold">{joinCode.trim().toUpperCase()}</span>. Double-check for typos.
             </p>
           )}
@@ -1695,7 +1773,7 @@ export default function App() {
           </div>
           {joinPreview.status==='found'&&!editCode?<button type="button" className="block text-sm" onClick={()=>setEditCode(true)}>Use a different code</button>:<div>
             <label htmlFor="league-code"  className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
-              Invite Code
+              Invite code or link
             </label>
             <input
               id="league-code"
@@ -1704,25 +1782,18 @@ export default function App() {
               autoCapitalize="characters"
               spellCheck={false}
               required
-              maxLength={12}
               value={joinCode}
-              onChange={(e) => {setJoinPreview({status:'idle',league:null});setJoinCode(e.target.value.toUpperCase())}}
-              placeholder="POP27X"
+              onChange={(e) => {setJoinPreview({status:'idle',league:null});setJoinCode(parseJoinInput(e.target.value))}}
+              placeholder="Enter code or paste link"
               className="w-full px-4 py-2.5 rounded-xl bg-black/40 border border-white/15 text-base sm:text-sm text-white font-mono-receipt uppercase tracking-widest focus:outline-none focus:border-[#c8ff00]"
             />
           </div>}
           <AvatarGrid selected={avatar || currentUser.avatarEmoji} onSelect={setAvatar} />
           <button type="button" className="text-sm underline" onClick={()=>setRestoreOpen(true)}>Already played? Restore your account</button>
-          {dialogError && <p className="text-xs text-rose-400">{dialogError}</p>}
+          {dialogError && <p role="alert" className="text-xs text-rose-400">{dialogError}</p>}
           {copyChoice}
-          <button disabled={busy||!ready}
-            type="submit"
-            className="w-full py-3 rounded-xl bg-[#c8ff00] hover:bg-[#d8ff4d] text-black font-display font-extrabold text-sm"
-          >
-            {joinPreview.status === 'found' && joinPreview.league?.name
-              ? `Join ${joinPreview.league.name}`
-              : 'Join League'}
-          </button>
+          <LeagueSubmit busy={busy} ready={ready} pending="Joining…"
+            label={matched ? `Join ${matched.name}` : 'Join League'} />
         </form>}
       </ModernDialog>}
 
@@ -1834,7 +1905,7 @@ export default function App() {
               className="w-full px-4 py-2.5 rounded-xl bg-black/40 border border-white/15 text-base sm:text-sm text-white font-mono-receipt uppercase tracking-widest focus:outline-none focus:border-[#c8ff00]"
             />
           </div>
-          {dialogError && <p className="text-xs text-rose-400">{dialogError}</p>}
+          {dialogError && <p role="alert" className="text-xs text-rose-400">{dialogError}</p>}
           <button
             type="submit"
             disabled={restoring || !restoreCodeInput.trim()}

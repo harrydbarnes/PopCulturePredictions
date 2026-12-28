@@ -290,3 +290,10 @@ export function copyable(list,uid,count){
    return true
  }).map(({text,category,emoji,tier})=>({text,category,emoji,tier}))
 }
+
+// Extract only the code. Never follow a pasted URL.
+export function parseJoinInput(value) {
+  const input = value.trim();
+  const match = input.match(/[?&]join=([a-z0-9]{6})(?=[&#\s]|[.,)!?;:'”’]+(?:\s|$)|$)/i);
+  return (match?.[1] ?? input).toUpperCase().slice(0, 12);
+}

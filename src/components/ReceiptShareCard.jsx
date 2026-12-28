@@ -69,6 +69,7 @@ export default function ReceiptShareCard({
   isOwnCard = false,
   canSaveTheme = false,
   onSaveTheme,
+  onMakePick,
 }) {
   const [themeId, setThemeId] = useState(member?.receiptTheme || 'wrapped');
   const [downloading, setDownloading] = useState(false);
@@ -150,8 +151,20 @@ export default function ReceiptShareCard({
     }catch{notify('Clipboard unavailable. Try Save PNG.')}
   }
 
+  if (isEmpty && onMakePick) {
+    const hasPicks = predictions.some(p => p.uid === member.uid);
+    return (
+      <div id="receipt-share-controls" className="content-arrive squircle border border-white/10 p-6 text-center bg-[#12121d]">
+        <p className="mb-4 text-sm text-slate-300">Your receipt will appear here once you have an active pick.</p>
+        <button type="button" onClick={onMakePick} className="rounded-xl px-4 py-3 bg-[#c8ff00] text-black font-bold">
+          {hasPicks ? 'Make a replacement pick' : 'Make your first prediction'}
+        </button>
+      </div>
+    );
+  }
+
   return (
-    <div id="receipt-share-controls" className="scroll-mt-32 flex flex-col items-center gap-3.5">
+    <div id="receipt-share-controls" className="content-arrive scroll-mt-32 flex flex-col items-center gap-3.5">
       {isOwnCard&&!isEmpty&&<button type="button" aria-pressed={review} className="text-sm text-[#c8ff00] py-2" onClick={()=>setReview(!review)}>{review?'Show standard receipt':'View 2027 year in review'}</button>}
       {/* Theme Switcher + Export */}
       <div className="w-full max-w-[390px] flex flex-col gap-2.5">
@@ -181,7 +194,7 @@ export default function ReceiptShareCard({
               disabled={sharing || downloading || isEmpty}
               className="flex-1 inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-full bg-[#c8ff00] !text-black disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold text-xs uppercase tracking-wider transition-colors"
             >
-              {sharing ? <Loader2 size={15} className="animate-spin" /> : <Share2 size={15} />}
+              {sharing ? <Loader2 size={15} className="motion-safe:animate-spin" /> : <Share2 size={15} />}
               {sharing ? 'Preparing...' : retry===signature?'Tap to open share sheet':'Share Receipt'}
             </button>
           )}
@@ -192,8 +205,8 @@ export default function ReceiptShareCard({
             disabled={sharing || downloading || isEmpty}
             className="flex-1 inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-full bg-white/10 !text-white disabled:opacity-40 disabled:cursor-not-allowed text-black font-bold text-xs uppercase tracking-wider transition-colors"
           >
-            {downloading ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />}
-            {downloading ? 'Printing...' : 'Save PNG'}
+            {downloading ? <Loader2 size={15} className="motion-safe:animate-spin" /> : <Download size={15} />}
+            {downloading ? 'Saving…' : 'Save PNG'}
           </button>
         </div>
 
