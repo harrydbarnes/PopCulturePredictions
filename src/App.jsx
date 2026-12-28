@@ -57,7 +57,17 @@ import {
 
 const LeagueBoard = lazy(() => import('./components/LeagueBoard'));
 const ReceiptShareCard = lazy(() => import('./components/ReceiptShareCard'));
-const OnboardingStoryModal = lazy(() => import('./components/OnboardingStoryModal'));
+const loadStory = () => import('./components/OnboardingStoryModal');
+const OnboardingStoryModal = lazy(loadStory);
+
+function InviteLoading() {
+  return (
+    <div role="status" className="min-h-dvh grid place-content-center text-center text-[#c8ff00]">
+      <span className="font-display text-xl">PopCulture 2027</span>
+      <span className="mt-2 text-sm text-slate-300">Opening your invite…</span>
+    </div>
+  );
+}
 
 const RECOVERY_NUDGE_KEY = 'pc27:saved-code:v2:';
 const ONBOARDING_SEEN_KEY = 'popculture_2027_seen_onboarding_v1';
@@ -280,6 +290,11 @@ export default function App() {
     }
   });
   const [onboardingOpen, setOnboardingOpen] = useState(() => !inviteCode() && !introSeen);
+  const inviteFlow = joinLeagueOpen && inviteStep !== 'form';
+  useEffect(() => {
+    // Fetch the story while Firebase checks membership, before the first tap.
+    if (inviteFlow && !introSeen) loadStory().catch(() => {});
+  }, [inviteFlow, introSeen]);
   const inviteStory = joinLeagueOpen && inviteStep === 'story';
   const [onboardingKey, setOnboardingKey] = useState(0);
   const [inviteAttempt, retryInvite] = useState(0);
@@ -300,7 +315,7 @@ export default function App() {
   const markOnboardingSeen = useCallback(() => {
     setOnboardingOpen(false);
     setIntroSeen(true);
-    setInviteStep(step => step === 'story' ? 'form' : step);
+    setInviteStep(step => step === 'story' ? 'profile' : step);
     try {
       localStorage.setItem(ONBOARDING_SEEN_KEY, '1');
     } catch {
@@ -559,6 +574,8 @@ export default function App() {
   const visit = useVisit(activeLeague?.id,currentUser.uid,members,predictions,latePenaltyValue,ready && !joinLeagueOpen);
   const [jump,setJump] = useState(null);
   const welcome = inviteStep === 'welcome' && joinPreview.status !== 'not-found';
+  const checkingMembership = welcome && !loadError && (!leaguesReady ||
+    leagues.some(l => l.code?.toUpperCase() === joinCode.trim().toUpperCase()));
   const inviteFailed = joinPreview.status === 'error' || Boolean(loadError);
   const matched = joinPreview.status === 'found' && joinPreview.league;
   const isEffectivelyLocked = countdown.locked && !activeLeague?.unlocked;
@@ -1208,6 +1225,7 @@ export default function App() {
 
   return (
     <div className="min-h-dvh flex flex-col">
+      {inviteFlow ? (checkingMembership && <InviteLoading />) : <>
       {/* Top Navigation */}
       <header
         ref={headerRef}
@@ -1520,6 +1538,7 @@ export default function App() {
         </div>
         }
       </main>
+      </>}
       {hosting&&<ModernDialog open title="You’re the host!" onClose={()=>setHosting(null)} subtitle="Settle disputes, adjust late penalties or reopen slips in league settings.">
         <p>{hosting.name} · {hosting.code}</p>
         {hosting.failed&&<p role="alert">Could not copy picks. Originals are unchanged.{retryButton}</p>}
@@ -1585,11 +1604,10 @@ export default function App() {
       </ModernDialog>
 
       {/* Keep the invite active while the story replaces the native join dialog. */}
-      {joinLeagueOpen && !inviteStory && (!welcome || loadError || (leaguesReady &&
-        !leagues.some(l => l.code?.toUpperCase() === joinCode.trim().toUpperCase()))) && <ModernDialog
+      {joinLeagueOpen && !inviteStory && !checkingMembership && <ModernDialog
         open
         onClose={handleJoinDialogClose}
-        title={welcome ? 'You’re invited' : matched ? 'Your player card' : 'Join a league'}
+        title={welcome ? 'You’re invited' : matched ? 'Your profile' : 'Join a league'}
         subtitle={!welcome && matched ? 'Choose how you’ll appear in '+matched.name+'.' : undefined}
       >
         {welcome ? <div className="text-center">
@@ -1608,7 +1626,7 @@ export default function App() {
             onClick={() => {
               if (loadError) return window.location.reload();
               if (inviteFailed) return retryInvite(n => n + 1);
-              setInviteStep(introSeen ? 'form' : 'story');
+              setInviteStep(introSeen ? 'profile' : 'story');
             }}>
             {inviteFailed ? 'Retry invite' : matched ? 'Let’s play' : 'Checking invite…'}
           </button>
@@ -1843,7 +1861,7 @@ export default function App() {
 
       {/* Onboarding Story Intro (lazy-loaded on first visit or replay) */}
       {(onboardingOpen || inviteStory) && (
-        <Suspense fallback={null}>
+        <Suspense fallback={inviteStory ? <InviteLoading /> : null}>
           <OnboardingStoryModal
             key={onboardingKey}
             open
