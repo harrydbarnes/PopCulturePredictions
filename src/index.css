@@ -495,3 +495,17 @@ dialog.modern-dialog::backdrop {
     }
   }
 }
+
+.progress-circle circle { stroke-dasharray: 84 114; }
+@media (prefers-reduced-motion: no-preference) {
+  .progress-circle { animation: progress-turn 1.4s linear infinite; }
+  .progress-circle circle { animation: progress-sweep 1.4s ease-in-out infinite; }
+}
+@keyframes progress-turn {
+  to { transform: rotate(360deg); }
+}
+@keyframes progress-sweep {
+  0% { stroke-dasharray: 1 114; stroke-dashoffset: 0; }
+  50% { stroke-dasharray: 84 114; stroke-dashoffset: -28; }
+  100% { stroke-dasharray: 1 114; stroke-dashoffset: -113.1; }
+}
