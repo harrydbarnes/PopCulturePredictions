@@ -60,11 +60,21 @@ const ReceiptShareCard = lazy(() => import('./components/ReceiptShareCard'));
 const loadStory = () => import('./components/OnboardingStoryModal');
 const OnboardingStoryModal = lazy(loadStory);
 
+function ProgressCircle({ label }) {
+  return (
+    <span role="progressbar" aria-label={label} className="block mx-auto text-[#c8ff00]">
+      <svg className="progress-circle" width="40" height="40" viewBox="0 0 40 40" aria-hidden="true">
+        <circle cx="20" cy="20" r="18" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" />
+      </svg>
+    </span>
+  );
+}
+
 function InviteLoading() {
   return (
-    <div role="status" className="min-h-dvh grid place-content-center text-center text-[#c8ff00]">
-      <span className="font-display text-xl">PopCulture 2027</span>
-      <span className="mt-2 text-sm text-slate-300">Opening your invite…</span>
+    <div className="min-h-dvh grid place-content-center gap-5 text-center text-white">
+      <span className="font-display font-extrabold tracking-tight text-[15px] sm:text-lg">PopCulture 2027</span>
+      <ProgressCircle label="Opening your invite" />
     </div>
   );
 }
@@ -104,6 +114,34 @@ const AVATAR_LABELS = {
   '🦝': 'Raccoon',
   '🧿': 'Nazar amulet',
 };
+
+function AvatarGrid({ selected, onSelect }) {
+  return (
+    <div>
+      <span className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
+        Avatar Emoji
+      </span>
+      <div role="group" aria-label="Avatar" className="grid grid-cols-6 sm:grid-cols-8 gap-1 sm:gap-2">
+        {AVATAR_CHOICES.map((em) => (
+          <button
+            key={em}
+            type="button"
+            aria-label={AVATAR_LABELS[em] || em}
+            aria-pressed={selected === em}
+            onClick={() => onSelect(em)}
+            className={`w-full h-11 rounded-xl text-lg flex items-center justify-center border transition-colors ${
+              selected === em
+                ? 'bg-[#c8ff00]/20 border-[#c8ff00]'
+                : 'bg-white/5 border-white/10 hover:bg-white/10'
+            }`}
+          >
+            <span aria-hidden="true">{em}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 const TAB_TITLES = {
   picks: 'My Picks | PopCulture 2027',
@@ -1092,6 +1130,7 @@ export default function App() {
       clearInvite(); pendingInviteRef.current = false;
       setJoinCode('');
       setJoinLeagueOpen(false);
+      setAvatar('');
       showToast(
         joinedLeagueName
           ? `Joined ${joinedLeagueName} as ${user.displayName}!`
@@ -1106,6 +1145,7 @@ export default function App() {
 
   const handleJoinDialogClose = useCallback(() => {
     setJoinLeagueOpen(false);
+    setAvatar('');
     if (pendingInviteRef.current) {
       clearInvite(); pendingInviteRef.current = false;
       showToast(
@@ -1407,7 +1447,7 @@ export default function App() {
                 }}
                 className="inline-flex items-center gap-1.5 min-h-[42px] px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-sm font-bold text-white"
               >
-                <LogIn size={15} /> Join Code
+                <LogIn size={15} /> Join with code
               </button>
               <button
                 type="button"
@@ -1442,7 +1482,9 @@ export default function App() {
         {importFailed && !hosting && <div role="alert" className="mb-4 p-4 rounded-xl bg-amber-400/10">
           Your league is ready, but copying failed. Original picks are unchanged.{retryButton}
         </div>}
-        {!ready?<p role="status" className="p-6 bg-white/5 rounded-xl">{loadError?'Could not connect. Refresh to retry.':'Loading your leagues…'}</p>:
+        {!ready ? <div className="grid place-items-center py-8">
+          {loadError ? <p role="alert">Could not connect. Refresh to retry.</p> : <ProgressCircle label="Loading your leagues" />}
+        </div> :
         <div key={activeTab+':'+activeLeague?.id} id="view-heading" tabIndex={-1} className="outline-none tab-panel-enter">
           {activeTab === 'picks' && (
             <PredictionBuilder members={members} isHost={activeLeague?.createdBy === currentUser.uid} key={currentUser.uid+activeLeague?.id} leagueId={activeLeague?.id} late={late} penalty={latePenaltyValue}
@@ -1465,12 +1507,10 @@ export default function App() {
             />
           )}
 
-          {activeTab === 'league' && (
+          {activeTab === 'league' && activeLeague && (
             <Suspense
               fallback={
-                <div className="squircle bg-[#12121d] border border-white/10 p-8 text-center text-sm text-slate-400">
-                  Loading league...
-                </div>
+                <div className="grid place-items-center py-8"><ProgressCircle label="Loading league" /></div>
               }
             >
               <LeagueBoard
@@ -1516,9 +1556,7 @@ export default function App() {
               </div>
               <Suspense
                 fallback={
-                  <div className="squircle bg-[#12121d] border border-white/10 p-8 text-center text-sm text-slate-400 max-w-[390px] mx-auto">
-                    Loading receipt...
-                  </div>
+                  <div className="grid place-items-center py-8"><ProgressCircle label="Loading receipt" /></div>
                 }
               >
                 <ReceiptShareCard key={activeLeague?.id}
@@ -1612,7 +1650,7 @@ export default function App() {
       >
         {welcome ? <div className="text-center">
           <div className="invite-ticket text-left">
-            <div className="font-mono-receipt text-xs font-bold tracking-widest">POPCULTURE / 2027</div>
+            <div className="font-display text-[15px] sm:text-lg font-extrabold tracking-tight">PopCulture 2027</div>
             <p className="font-display text-2xl font-extrabold leading-tight my-4 break-words">{inviteFailed ? 'Invite on hold' : matched ? matched.name : 'Opening your invite…'}</p>
             <div className="flex justify-between border-t border-dashed border-black/50 pt-3 text-xs font-mono-receipt font-bold">
               <span>ADMIT ONE</span><span>12 CREDITS</span>
@@ -1655,8 +1693,6 @@ export default function App() {
               className="w-full px-4 py-2.5 rounded-xl bg-black/40 border border-white/15 text-base sm:text-sm text-white focus:outline-none focus:border-[#c8ff00]"
             />
           </div>
-          <label className="block text-sm text-slate-300">Avatar <select className="block w-full mt-2 bg-[#09090f] text-white p-3 border border-white/15 rounded-xl" value={avatar||currentUser.avatarEmoji} onChange={e=>setAvatar(e.target.value)}>{AVATAR_CHOICES.map(a=><option key={a} value={a}>{a} {AVATAR_LABELS[a]}</option>)}</select></label>
-          <button type="button" className="text-sm underline" onClick={()=>setRestoreOpen(true)}>Already played? Restore your account</button>
           {joinPreview.status==='found'&&!editCode?<button type="button" className="block text-sm" onClick={()=>setEditCode(true)}>Use a different code</button>:<div>
             <label htmlFor="league-code"  className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
               Invite Code
@@ -1675,6 +1711,8 @@ export default function App() {
               className="w-full px-4 py-2.5 rounded-xl bg-black/40 border border-white/15 text-base sm:text-sm text-white font-mono-receipt uppercase tracking-widest focus:outline-none focus:border-[#c8ff00]"
             />
           </div>}
+          <AvatarGrid selected={avatar || currentUser.avatarEmoji} onSelect={setAvatar} />
+          <button type="button" className="text-sm underline" onClick={()=>setRestoreOpen(true)}>Already played? Restore your account</button>
           {dialogError && <p className="text-xs text-rose-400">{dialogError}</p>}
           {copyChoice}
           <button disabled={busy||!ready}
@@ -1711,29 +1749,7 @@ export default function App() {
               className="w-full px-4 py-2.5 rounded-xl bg-black/40 border border-white/15 text-base sm:text-sm text-white focus:outline-none focus:border-[#c8ff00]"
             />
           </div>
-          <div>
-            <span className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
-              Avatar Emoji
-            </span>
-            <div className="flex flex-wrap gap-2">
-              {AVATAR_CHOICES.map((em) => (
-                <button
-                  key={em}
-                  type="button"
-                  aria-label={AVATAR_LABELS[em] || em}
-                  aria-pressed={profileEmoji === em}
-                  onClick={() => setProfileEmoji(em)}
-                  className={`w-10 h-10 rounded-xl text-lg flex items-center justify-center border transition-colors ${
-                    profileEmoji === em
-                      ? 'bg-[#c8ff00]/20 border-[#c8ff00]'
-                      : 'bg-white/5 border-white/10 hover:bg-white/10'
-                  }`}
-                >
-                  <span aria-hidden="true">{em}</span>
-                </button>
-              ))}
-            </div>
-          </div>
+          <AvatarGrid selected={profileEmoji} onSelect={setProfileEmoji} />
           <button
             type="submit"
             className="w-full py-3 rounded-xl bg-[#c8ff00] hover:bg-[#d8ff4d] text-black font-display font-extrabold text-sm"
@@ -1839,9 +1855,7 @@ export default function App() {
         {receiptMember && (
           <Suspense
             fallback={
-              <div className="py-10 text-center text-sm text-slate-400">
-                Loading receipt...
-              </div>
+              <div className="grid place-items-center py-8"><ProgressCircle label="Loading receipt" /></div>
             }
           >
             <ReceiptShareCard key={activeLeague?.id}
