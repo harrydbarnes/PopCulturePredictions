@@ -1,3 +1,4 @@
+import {History} from './Activity'
 import {Outcomes,StatusFilter} from './Outcomes'
 import {matchesStatus} from '../lib/scoring'
 import {Awards} from './Highlights'
@@ -38,6 +39,7 @@ import {
 import ModernDialog from './ModernDialog';
 
 export default function LeagueBoard({
+  previousRanks = {}, jump, onJumpDone,
   league,
   leagues = [],
   onSelectLeague,
@@ -79,6 +81,23 @@ export default function LeagueBoard({
     setCategoryFilter('all');
     setMemberFilter('all');setStatus('all');
   }, [league?.id]);
+
+  useEffect(()=>{
+    if (!jump) return;
+    if(jump.target !== 'standings' && [categoryFilter,memberFilter,status].some(v=>v!=='all')){
+      setCategoryFilter('all');setMemberFilter('all');setStatus('all')
+      return
+    }
+    const frame=requestAnimationFrame(()=>{
+      const target=document.getElementById(jump.target)
+      if(target){
+        target.focus({preventScroll:true})
+        target.scrollIntoView({block:'center',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'})
+      }
+      onJumpDone()
+    })
+    return ()=>cancelAnimationFrame(frame)
+  },[jump,categoryFilter,memberFilter,status,onJumpDone])
 
   const isHost = league?.createdBy === currentUser?.uid;
   const memberCount = members.length;
@@ -123,6 +142,10 @@ export default function LeagueBoard({
       };
     });
   }, [members, predictions, memberCount, latePenaltyValue]);
+
+  const me=rankedMembers.find(m=>m.uid===currentUser.uid)
+  const above=rankedMembers.filter(m=>m.rank<me?.rank).at(-1)
+  const gap=above ? above.score.total-me.score.total+1 : 0
 
   const categoryCounts = useMemo(() => {
     const counts = new Map();
@@ -328,7 +351,7 @@ export default function LeagueBoard({
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Leaderboard */}
-        <section className="lg:col-span-5 squircle bg-[#12121d] border border-white/10 p-6">
+        <section id="standings" tabIndex={-1} className="lg:col-span-5 squircle bg-[#12121d] border border-white/10 p-6">
           <div className="mb-4">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
@@ -382,8 +405,11 @@ export default function LeagueBoard({
             )}
           </div>
 
+          {above && <p className="mb-3 text-sm text-slate-300"><b className="text-[#c8ff00]">{gap} {gap===1?'point':'points'}</b> to beat {above.displayName} on points.</p>}
+          {rankedMembers.some(m=>previousRanks[m.uid] && previousRanks[m.uid]!==m.rank) && <p className="text-xs text-slate-400 mb-2">Arrows show places moved since your last visit.</p>}
           <ol className="space-y-2.5">
             {rankedMembers.map((member) => {
+              const delta=(previousRanks[member.uid]||member.rank)-member.rank
               const isMe = member.uid === currentUser.uid;
               return (
                 <li
@@ -397,6 +423,7 @@ export default function LeagueBoard({
                   <div className="flex items-center gap-3 min-w-0">
                     <span className="w-9 shrink-0 text-center font-mono-receipt font-extrabold text-xs sm:text-sm text-slate-400 tabular-nums whitespace-nowrap">
                       {member.isTied ? `=#${member.rank}` : `#${member.rank}`}
+                      {!!delta&&<span className={delta>0?'block text-[#c8ff00]':'block text-rose-400'} aria-label={(delta>0?'Up ':'Down ')+Math.abs(delta)}>{delta>0?'↑':'↓'}{Math.abs(delta)}</span>}
                     </span>
                     <span className="w-9 h-9 rounded-full bg-white/10 flex items-center justify-center text-lg shrink-0">
                       {member.avatarEmoji || '⚡'}
@@ -527,6 +554,7 @@ export default function LeagueBoard({
 
                 return (
                   <li
+                    id={'call-'+pred.id} tabIndex={-1}
                     key={pred.id}
                     className={`p-4 rounded-2xl border space-y-3 ${
                       vetoed
@@ -565,6 +593,7 @@ export default function LeagueBoard({
                           {pred.text}
                         </p>
 
+                        <History pred={pred} members={members}/>
                         {/* Hype / Roast Reactions */}
                         <div className="flex flex-wrap items-center gap-1.5 mt-2.5">
                           {REACTION_TYPES.map((r) => {

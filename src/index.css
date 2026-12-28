@@ -434,3 +434,29 @@ dialog.modern-dialog::backdrop {
  .league-panel button {white-space:normal}
  .league-panel li {padding:8px}
 }
+
+.invite-ticket {
+  background: #c8ff00;
+  color: #09090f;
+  padding: 1.25rem;
+  border-radius: 1rem;
+  transform: rotate(-1.5deg);
+  mask: radial-gradient(circle at 0 69%, transparent 8px, black 9px)
+    intersect, radial-gradient(circle at 100% 69%, transparent 8px, black 9px);
+}
+.league-panel [tabindex="-1"]:focus { outline: 2px solid #c8ff00; outline-offset: 3px; }
+.hit-burst { position:relative; display:inline-block; --reach: 88px; }
+.hit-burst.punt { --reach: 112px; }
+.hit-burst.punt .ink-mark { color:#09090f; background:#c8ff00; border:3px double #09090f; font-size:15px; }
+@media (prefers-reduced-motion: no-preference) {
+  .invite-ticket { animation: issue-ticket .45s cubic-bezier(.2,.85,.3,1.18) both; }
+  .hit-burst i { position:absolute; left:50%; top:50%; width:4px; height:10px; background:#ff3b6b; animation: ticket-burst .85s ease-out both; }
+  .hit-burst i:nth-child(even) { background:#c8ff00; animation-delay:.06s; }
+  .hit-burst i:nth-child(3n) { background:white; border-radius:50%; height:5px; }
+}
+@keyframes issue-ticket { from {opacity:0;transform:translateY(-12px) rotate(3deg)} }
+@keyframes ticket-burst {
+  from { opacity:0; transform:rotate(var(--a)) translateY(-12px); }
+  20% {opacity:1}
+  to { opacity:0; transform:rotate(var(--a)) translateY(calc(-1 * var(--reach))) rotate(165deg); }
+}

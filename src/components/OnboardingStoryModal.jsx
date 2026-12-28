@@ -51,7 +51,7 @@ export default function OnboardingStoryModal({
   onStartPicking,
   hasLeague = false,
   penalty = 0,
-  welcomeLeagueName = '',
+  inviteLeagueName = '',
 }) {
   const dialogRef = useRef(null);
   const trackRef = useRef(null);
@@ -338,13 +338,13 @@ export default function OnboardingStoryModal({
               </div>
             </div>
 
-            {welcomeLeagueName && (
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#c8ff00]/15 border border-[#c8ff00]/35 text-[11px] font-mono-receipt font-bold text-[#c8ff00] mb-2">
-                <Sparkles size={12} /> Joined {welcomeLeagueName}
+            {inviteLeagueName && (
+              <span className="inline-flex max-w-full break-words items-center gap-1.5 px-3 py-1 rounded-full bg-[#c8ff00]/15 border border-[#c8ff00]/35 text-[11px] font-mono-receipt font-bold text-[#c8ff00] mb-2">
+                <Sparkles size={12} /> <span className="truncate">{inviteLeagueName}</span>
               </span>
             )}
             <h3 className="font-display text-xl sm:text-2xl font-extrabold text-white leading-tight">
-              {welcomeLeagueName ? `You're in!` : 'Predict. Compete. Keep the receipt.'}
+              Predict. Compete. Keep the receipt.
             </h3>
             <p className="text-sm text-slate-300 mt-2 max-w-[270px] leading-relaxed">
               Call 2027&apos;s biggest moments before{' '}
@@ -520,7 +520,7 @@ export default function OnboardingStoryModal({
             className="onboarding-slide px-1 flex flex-col items-center justify-center text-center py-6"
           >
             <h3 className="font-display text-2xl sm:text-3xl font-extrabold text-white leading-tight">
-              {hasLeague ? 'Time to drop your calls' : 'Ready to play?'}
+              {!inviteLeagueName && hasLeague ? 'Time to drop your calls' : 'Ready to play?'}
             </h3>
             {absPenalty > 0 && (
               <p className="mt-2 text-xs font-mono-receipt font-bold text-amber-300">
@@ -528,17 +528,19 @@ export default function OnboardingStoryModal({
               </p>
             )}
             <p className="text-sm text-slate-300 mt-3 max-w-[280px] leading-relaxed">
-              Revisit anytime or tap your league link to pick up where you left off.
+              {inviteLeagueName
+                ? 'Choose a name and avatar so your mates know who called it.'
+                : 'Revisit anytime or tap your league link to pick up where you left off.'}
             </p>
 
             <div className="w-full mt-7 space-y-2.5">
-              {hasLeague ? (
+              {inviteLeagueName || hasLeague ? (
                 <button
                   type="button"
-                  onClick={() => dismissWith(onStartPicking)}
+                  onClick={() => dismissWith(inviteLeagueName ? undefined : onStartPicking)}
                   className="w-full min-h-[46px] px-4 py-3 rounded-xl bg-[#c8ff00] hover:bg-[#d8ff4d] text-black font-display font-extrabold text-sm transition-colors"
                 >
-                  Start Picking
+                  {inviteLeagueName ? 'Create my player' : 'Start Picking'}
                 </button>
               ) : (
                 <>
@@ -603,7 +605,7 @@ export default function OnboardingStoryModal({
               Next
               <ChevronRight size={15} />
             </button>
-          ) : welcomeLeagueName ? (
+          ) : inviteLeagueName ? (
             <span className="w-[68px]" aria-hidden="true" />
           ) : (
             <button

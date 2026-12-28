@@ -1,6 +1,14 @@
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
 import { readFileSync } from 'node:fs';
-import { doc, setDoc, updateDoc, deleteDoc, serverTimestamp, writeBatch } from 'firebase/firestore';
+import {
+  getDoc,
+  doc,
+  setDoc,
+  updateDoc,
+  deleteDoc,
+  serverTimestamp,
+  writeBatch,
+} from 'firebase/firestore';
 const rules = readFileSync('firestore.rules', 'utf8');
 for (const locked of [false, true]) {
   const env = await initializeTestEnvironment({
@@ -57,7 +65,12 @@ for (const locked of [false, true]) {
         },
         [m + 'a']: member,
         [m + 'b']: { ...member, uid: 'b', joinedAt: now, lockedInEarly: false },
-        [m + 'c']: { ...member, uid: 'c', joinedAt: new Date(now.getTime() - 49 * 3600000), lockedInEarly: false },
+        [m + 'c']: {
+          ...member,
+          uid: 'c',
+          joinedAt: new Date(now.getTime() - 49 * 3600000),
+          lockedInEarly: false,
+        },
         [p + '1']: pick,
         [p + '2']: pick,
         'recoveryClaims/c': { newUid: 'a' },
@@ -71,6 +84,28 @@ for (const locked of [false, true]) {
         updatedAt: serverTimestamp(),
         ...(final ? { vetoedAt: serverTimestamp() } : {}),
       });
+    const change = (by, status, history = []) => ({
+      status,
+      history,
+      updatedAt: serverTimestamp(),
+      lastChange: { by, status, kind: 'result', loneWolf: false, at: serverTimestamp() },
+    });
+    await assertFails(updateDoc(doc(a, p + '2'), change('b', 'missed')));
+    await assertFails(updateDoc(doc(c, p + '2'), change('c', 'missed')));
+    await assertSucceeds(updateDoc(doc(a, p + '2'), change('a', 'missed')));
+    await assertFails(updateDoc(doc(b, p + '2'), change('b', 'hit')));
+    const prior = (await getDoc(doc(b, p + '2'))).data().lastChange;
+    await assertSucceeds(updateDoc(doc(b, p + '2'), change('b', 'hit', [prior])));
+    const second = (await getDoc(doc(a, p + '2'))).data().lastChange;
+    const edit = {
+      text: 'Updated prediction',
+      history: [prior, second],
+      lastChange: { by: 'a', kind: 'edit', status: 'hit', loneWolf: false, at: serverTimestamp() },
+      updatedAt: serverTimestamp(),
+    };
+    await (locked ? assertFails : assertSucceeds)(updateDoc(doc(a, p + '2'), edit));
+    await assertFails(updateDoc(doc(a, p + '2'), {history: []}));
+    await assertFails(setDoc(doc(a, p + 'fake'), {...pick,status:'pending',history:[prior]}));
     await assertSucceeds(vote(b, ['b']));
     await assertSucceeds(vote(b, []));
     await assertSucceeds(vote(b, ['b']));
