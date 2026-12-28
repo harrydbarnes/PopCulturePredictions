@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { timestampToMs } from '../lib/scoring';
 export function CatchUp({ items, members, uid, onJump }) {
   const [closed, close] = useState(false);
+  const [expanded, expand] = useState(false);
   if (!items.length || closed) return null;
   return (
     <section className="mb-5 rounded-2xl p-4 bg-[#151520] border border-white/10">
@@ -11,8 +12,8 @@ export function CatchUp({ items, members, uid, onJump }) {
           Dismiss
         </button>
       </div>
-      <div className="max-h-48 overflow-auto">
-        {items.map(({ label, target, p }) => (
+      <div className="break-words">
+        {(expanded ? items : items.slice(0, 3)).map(({ label, target, p }) => (
           <button
             key={target}
             type="button"
@@ -32,10 +33,18 @@ export function CatchUp({ items, members, uid, onJump }) {
           </button>
         ))}
       </div>
+      {items.length > 3 && (
+        <button type="button" aria-expanded={expanded} onClick={() => expand(!expanded)}
+          className="w-full border-t border-white/10 py-3 text-sm text-[#c8ff00]">
+          {expanded ? 'Show fewer' : 'Show ' + (items.length - 3) + ' more'}
+        </button>
+      )}
     </section>
   );
 }
 export function History({ pred, members }) {
+  if (pred.status === 'pending' && !pred.history?.length && !pred.lastChange && !pred.vetoedAt) return null;
+  const eventTime = (at) => at == null ? Infinity : timestampToMs(at);
   const events = [{ at: pred.createdAt, label: 'Submitted' }];
   for (const e of [...(pred.history || []), pred.lastChange].filter(Boolean)) {
     const result =
@@ -46,8 +55,8 @@ export function History({ pred, members }) {
         : e.status === 'missed'
           ? 'Missed'
           : 'Pending';
-    const actor = members.find((m) => m.uid === e.by)?.displayName || 'Former player';
-    events.push({ at: e.at, label: (e.kind === 'edit' ? 'Edited' : result) + ' · ' + actor });
+    const actor = members.find((m) => m.uid === e.by)?.displayName;
+    events.push({ at: e.at, label: (e.kind === 'edit' ? 'Edited' : result) + (actor ? ' · ' + actor : '') });
   }
   if (pred.vetoedAt) events.push({ at: pred.vetoedAt, label: 'Vetoed · refunded' });
   return (
@@ -55,7 +64,7 @@ export function History({ pred, members }) {
       <summary className="cursor-pointer py-2">Prediction history</summary>
       <ol className="border-l border-[#c8ff00]/40 pl-3 space-y-2">
         {events
-          .sort((a, b) => timestampToMs(a.at) - timestampToMs(b.at))
+          .sort((a, b) => eventTime(a.at) - eventTime(b.at))
           .map(({ at, label }, i) => (
             <li key={i}>
               <b className="block text-slate-200">{label}</b>
