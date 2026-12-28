@@ -84,3 +84,18 @@ export function mergeChanges(existing = [], incoming = []) {
   }
   return { items: [...byTarget.values()], changed };
 }
+
+// Rank movement spans the whole visit, even when pick updates arrive in batches.
+export function resumeItems(last, old, now, picks, uid) {
+  const incoming = changes({ calls: old?.calls || now.calls, ranks: last.ranks }, now, picks, uid);
+  const existing = incoming.some(item => item.target === 'standings')
+    ? last.items
+    : last.items.filter(item => item.target !== 'standings');
+  return mergeChanges(existing, incoming).items;
+}
+
+// mergeChanges preserves the object for an unchanged event. A new verdict on
+// the same pick gets a new object, so it remains visible after dismissal.
+export function unreadItems(items, dismissed) {
+  return items.filter(item => !dismissed.has(item));
+}
