@@ -227,12 +227,12 @@ export default function LeagueBoard({
         url: getInviteUrl(),
       });
     } catch (e) {
-      if(e.name!=='AbortError')onNotify?.('Sharing unavailable. Tap Invite Link to copy it.','error')
+      if(e.name!=='AbortError')onNotify?.('Sharing unavailable. Tap Copy link to copy it.','error')
     }
   };
 
   return (
-    <div className="league-panel space-y-6">
+    <div className="league-panel space-y-6 content-arrive">
       {/* League Header Banner */}
       <section className="squircle bg-gradient-to-r from-[#161627] via-[#1b142c] to-[#121a2a] border border-white/10 p-6 flex flex-wrap items-center justify-between gap-4">
         <div className="min-w-0">
@@ -324,7 +324,7 @@ export default function LeagueBoard({
                 title="Copy 1-tap invite link"
               >
                 {copiedLink ? <Check size={15} className="text-emerald-400" /> : <Link2 size={15} className="text-[#c8ff00]" />}
-                {copiedLink ? 'Copied!' : 'Invite Link'}
+                {copiedLink ? 'Copied!' : 'Copy link'}
               </button>
             </>
           )}
@@ -335,7 +335,7 @@ export default function LeagueBoard({
             className="inline-flex items-center gap-1.5 min-h-[42px] px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-sm font-semibold text-white transition-colors"
           >
             <LogIn size={15} />
-            Join
+            Join another
           </button>
 
           <button
