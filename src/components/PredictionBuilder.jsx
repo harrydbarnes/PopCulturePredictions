@@ -57,8 +57,8 @@ export default function PredictionBuilder({
   const [submitting, setSubmitting] = useState(false);
   const [shameStep, setShameStep] = useState(-1);
   const [shameSource, setShameSource] = useState('add');
-  const [editingId, setEditingId] = useState(draft.editingId??null);
-  const [editText, setEditText] = useState(draft.editText??'');
+  const [editingId, setEditingId] = useState(isLocked ? null : draft.editingId ?? null);
+  const [editText, setEditText] = useState(isLocked ? '' : draft.editText ?? '');
   const [editCategoryId, setEditCategoryId] = useState(draft.editCategoryId??'music');
   const [editTier, setEditTier] = useState(draft.editTier??'bold');
   const [savingEdit, setSavingEdit] = useState(false);
@@ -76,6 +76,12 @@ export default function PredictionBuilder({
     try{if(text||editingId)localStorage.setItem(key,JSON.stringify({text,categoryId,tier,editingId,editText,editCategoryId,editTier}))
     else localStorage.removeItem(key)}catch{/* Optional browser storage */}
   },[text,categoryId,tier,editingId,editText,editCategoryId,editTier,key])
+  useEffect(() => {
+    if (isLocked) {
+      setEditingId(null);
+      setEditText('');
+    }
+  }, [isLocked]);
   const myPredictions = predictions.filter((p) => p.uid === currentUser.uid);
   const potential=myPredictions.reduce((sum,p)=>sum+getPotentialPoints(p,memberCount),0);
   const selectedCategory = getCategoryById(categoryId);
@@ -635,7 +641,7 @@ export default function PredictionBuilder({
               const vetoed = isPredictionVetoed(pred, memberCount);
               const earned = getPredictionPoints(pred, memberCount);
               const editAvailableCredits = remainingCredits + (tierInfo.cost || 1);
-              const isEditing = editingId === pred.id;
+              const isEditing = !isLocked && editingId === pred.id;
               return (
                 <li
                   key={pred.id}
