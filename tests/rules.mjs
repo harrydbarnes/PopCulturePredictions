@@ -1,3 +1,5 @@
+import assert from 'node:assert/strict';
+import { joinLeague } from '../src/lib/joinLeague.js';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
 import { readFileSync } from 'node:fs';
 import {
@@ -78,6 +80,21 @@ for (const locked of [false, true]) {
         await setDoc(doc(db, key), value);
     });
     const [a, b, c] = ['a', 'b', 'c'].map((id) => env.authenticatedContext(id).firestore());
+    const guest = env.authenticatedContext('guest').firestore();
+    const user = { uid: 'guest', displayName: 'Guest', avatarEmoji: 'A' };
+    const target = doc(b, 'leagues/join');
+    await setDoc(target, { ...(await getDoc(doc(b, league))).data(), memberUids: ['b'] });
+    const profile = doc(guest, 'leagues/join/members/guest');
+    const join = (details) => joinLeague(guest, 'join', 'ABC123', details);
+    await assertFails(join({ ...user, displayName: 'X'.repeat(500) }));
+    assert.deepEqual((await getDoc(target)).data().memberUids, ['b']);
+    assert.equal((await getDoc(profile)).exists(), false);
+    await assertSucceeds(join(user));
+    const original = (await getDoc(profile)).data();
+    await assertSucceeds(join({ ...user, displayName: 'Again' }));
+    assert.deepEqual((await getDoc(target)).data().memberUids, ['b', 'guest']);
+    assert.deepEqual((await getDoc(profile)).data(), { ...original, displayName: 'Again' });
+
     const vote = (db, ids, final = false) =>
       updateDoc(doc(db, p + '1'), {
         vetoUids: ids,
