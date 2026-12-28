@@ -1,14 +1,16 @@
 import { useState } from 'react';
 import { timestampToMs } from '../lib/scoring';
-export function CatchUp({ items, members, uid, onJump }) {
-  const [closed, close] = useState(false);
+import { unreadItems } from '../lib/activity';
+export function CatchUp({ items: allItems, members, uid, onJump }) {
+  const [dismissed, dismiss] = useState(() => new Set());
+  const items = unreadItems(allItems, dismissed);
   const [expanded, expand] = useState(false);
-  if (!items.length || closed) return null;
+  if (!items.length) return null;
   return (
     <section className="mb-5 rounded-2xl p-4 bg-[#151520] border border-white/10">
       <div className="flex justify-between gap-2 items-center">
         <h2 className="font-display text-sm">Since your last visit</h2>
-        <button type="button" className="text-slate-300 text-xs p-2" onClick={() => close(true)}>
+        <button type="button" className="text-slate-300 text-xs p-2" onClick={() => { dismiss(new Set(allItems)); expand(false); }}>
           Dismiss
         </button>
       </div>
