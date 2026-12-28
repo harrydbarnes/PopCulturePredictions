@@ -1,6 +1,6 @@
 import {History} from './Activity'
 import {Outcomes,StatusFilter} from './Outcomes'
-import {matchesStatus} from '../lib/scoring'
+import {isBefore2027Lock, matchesStatus} from '../lib/scoring'
 import {Awards} from './Highlights'
 import React, { useEffect, useMemo, useState } from 'react';
 import {
@@ -75,6 +75,7 @@ export default function LeagueBoard({
   const [membershipBusy, setMembershipBusy] = useState(false);
 
   // One-time self-scoring notice for non-host players
+  const scoringOpen = !isBefore2027Lock()
   const [status,setStatus]=useState('all');
 
   useEffect(() => {
@@ -438,7 +439,7 @@ export default function LeagueBoard({
                         )}
                       </div>
                       <p className="text-xs text-slate-400">
-                        {member.score.hits} {member.score.hits === 1 ? 'hit' : 'hits'} · {member.score.pending} pending · <span className="whitespace-nowrap">{member.score.count} {member.score.count === 1 ? 'pick' : 'picks'}</span>
+                        {scoringOpen && <>{member.score.hits} {member.score.hits === 1 ? 'hit' : 'hits'} · {member.score.pending} pending · </>}<span className="whitespace-nowrap">{member.score.count} {member.score.count === 1 ? 'pick' : 'picks'}</span>
                       </p>
                     </div>
                   </div>
@@ -534,7 +535,7 @@ export default function LeagueBoard({
             </p>
           )}
 
-          <StatusFilter value={status} onChange={setStatus}/>
+          {scoringOpen && <StatusFilter value={status} onChange={setStatus}/>}
           {filteredPredictions.length === 0 ? (
             <p className="text-sm text-slate-400 text-center py-8">
               No predictions match this filter yet.
@@ -543,7 +544,7 @@ export default function LeagueBoard({
             <ul className="space-y-3">
               {filteredPredictions.map((pred) => {
                 const tierInfo = CONFIDENCE_TIERS[pred.tier] || CONFIDENCE_TIERS.safe;
-                const canScore = isHost || pred.uid === currentUser.uid;
+                const canScore = scoringOpen && (isHost || pred.uid === currentUser.uid);
                 const isAuthor = pred.uid === currentUser.uid;
                 const vetoUids = Array.isArray(pred.vetoUids) ? pred.vetoUids : [];
                 const hasVotedVeto = vetoUids.includes(currentUser.uid);

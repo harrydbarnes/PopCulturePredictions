@@ -1,8 +1,8 @@
 import {History} from './Activity'
 import {Outcomes,StatusFilter} from './Outcomes'
-import {matchesStatus} from '../lib/scoring'
+import {isBefore2027Lock, matchesStatus} from '../lib/scoring'
 import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
-import { Plus, Sparkles, Trash2, CheckCircle2, XCircle, Clock, Flame, Ban, Pencil, Check, X, Lock, KeyRound } from 'lucide-react';
+import { Plus, Sparkles, Trash2, CheckCircle2, XCircle, Flame, Ban, Pencil, Check, X, Lock, KeyRound } from 'lucide-react';
 import {
   CATEGORIES,
   CONFIDENCE_TIERS,
@@ -49,6 +49,7 @@ export default function PredictionBuilder({
 }) {
   const key='pc27:draft:'+currentUser.uid+':'+(leagueId||'staging')
   const [draft]=useState(()=>{try{return JSON.parse(localStorage.getItem(key))||{}}catch{return {}}})
+  const scoringOpen = !isBefore2027Lock()
   const [status,setStatus]=useState('all')
   const [expanded,expand]=useState(false)
   const [text, setText] = useState(draft.text??'');
@@ -587,8 +588,9 @@ export default function PredictionBuilder({
             {canAddPick && (
               <p className="text-xs text-slate-400 mt-1">
                 {leagueId
-                  ? 'Each pick saves automatically — no final submit needed.'
+                  ? 'Each pick saves automatically.'
                   : 'Drafts save on this device until you join a league.'}
+                {leagueId && !scoringOpen && ' Picks lock on 1 January. You can mark hits and misses from then.'}
               </p>
             )}
           </div>
@@ -625,7 +627,7 @@ export default function PredictionBuilder({
             <button type="button" className="py-3 text-slate-300" onClick={onDismissRecoveryNudge}>I’ve saved it</button>
           </div>
         </div>}
-        {myPredictions.length>0&&<StatusFilter value={status} onChange={setStatus}/>}
+        {scoringOpen && leagueId && myPredictions.length > 0 && <StatusFilter value={status} onChange={setStatus}/>}
         {myPredictions.length&&!visible.length?<p>No matching picks.</p>:myPredictions.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-white/15 p-10 text-center text-slate-400">
             <p className="text-lg font-semibold text-white mb-1">Your 2027 receipt is empty</p>
@@ -790,11 +792,6 @@ export default function PredictionBuilder({
                                   <XCircle size={12} /> MISSED
                                 </span>
                               )}
-                              {pred.status === 'pending' && (
-                                <span className="whitespace-nowrap inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-md bg-white/5 text-slate-400">
-                                  <Clock size={12} /> PENDING
-                                </span>
-                              )}
                               {pred.loneWolf && (
                                 <span className="whitespace-nowrap inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-300">
                                   <Flame size={12} /> LONE WOLF +1
@@ -804,7 +801,7 @@ export default function PredictionBuilder({
                           )}
                         </div>
                       {leagueId&&!isEditing&&<History pred={pred} members={members}/>}
-                      {leagueId&&!vetoed&&!isEditing&&<Outcomes isHost={isHost} pred={pred} update={onEditPrediction}/>}
+                      {scoringOpen && leagueId && !vetoed && !isEditing && <Outcomes isHost={isHost} pred={pred} update={onEditPrediction}/>}
                       </div>
                       {!isLocked && (
                         <div className="flex items-center gap-2 shrink-0 max-[380px]:basis-full max-[380px]:justify-end">
