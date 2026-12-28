@@ -462,3 +462,36 @@ dialog.modern-dialog::backdrop {
   20% {opacity:1}
   to { opacity:0; transform:rotate(var(--a)) translateY(calc(-1 * var(--reach))) rotate(165deg); }
 }
+
+.countdown-bar {
+  container-type: inline-size;
+}
+.countdown-long {
+  display: none;
+}
+@media (min-width: 480px) {
+  .countdown-short {
+    display: none;
+  }
+  .countdown-long {
+    display: inline;
+  }
+}
+@supports (container-type: inline-size) {
+  @media (min-width: 480px) {
+    .countdown-short {
+      display: inline;
+    }
+    .countdown-long {
+      display: none;
+    }
+  }
+  @container (min-width: 400px) {
+    .countdown-short {
+      display: none;
+    }
+    .countdown-long {
+      display: inline;
+    }
+  }
+}

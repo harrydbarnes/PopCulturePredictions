@@ -71,3 +71,16 @@ export function recordChange(before, patch, by, at) {
     },
   };
 }
+
+export function mergeChanges(existing = [], incoming = []) {
+  const byTarget = new Map(existing.map((item) => [item.target, item]));
+  let changed = false;
+  for (const item of incoming) {
+    const prev = byTarget.get(item.target);
+    if (!prev || prev.label !== item.label) {
+      byTarget.set(item.target, item);
+      changed = true;
+    }
+  }
+  return { items: [...byTarget.values()], changed };
+}

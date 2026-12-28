@@ -1322,7 +1322,7 @@ export default function App() {
         {/* 2027 Lock Countdown Bar (hidden on Receipt so receipt starts higher on screen) */}
         {activeTab !== 'receipt' && (
           <div
-            className={`mb-5 px-3.5 py-2 rounded-2xl border flex items-center justify-between gap-2 text-[11px] sm:text-xs font-mono-receipt ${
+            className={`countdown-bar mb-5 px-3.5 py-2 rounded-2xl border flex items-center justify-between gap-2 text-[11px] sm:text-xs font-mono-receipt ${
               countdown.locked && activeLeague?.unlocked
                 ? 'bg-amber-500/10 border-amber-400/35 text-amber-200'
                 : isEffectivelyLocked
@@ -1348,7 +1348,14 @@ export default function App() {
                     ? '2027 slips locked · veto open until 5 Jan'
                     : '2027 slips locked — watch the chaos unfold'
                 ) : (
-                  <>Locks in {countdown.days > 0 ? `${countdown.days}d ${countdown.hours}h` : `${countdown.hours}h ${countdown.minutes}m`}</>
+                  <>
+                    <span className="countdown-short">
+                      Picks lock in {countdown.days > 0 ? `${countdown.days}d ${countdown.hours}h` : `${countdown.hours}h ${countdown.minutes}m`}
+                    </span>
+                    <span className="countdown-long">
+                      Locks in {countdown.days > 0 ? `${countdown.days}d ${countdown.hours}h` : `${countdown.hours}h ${countdown.minutes}m`} - what you waiting for?
+                    </span>
+                  </>
                 )}
               </span>
             </div>
