@@ -45,7 +45,7 @@ export default function PredictionBuilder({
   onEditPrediction,
   onDeletePrediction,
   onClearPredictions,
-  onOpenReceipt,leagueId,late,lateRemaining,penalty,isHost,members,
+  onOpenReceipt,activity,leagueId,late,lateRemaining,penalty,isHost,members,
 }) {
   const key='pc27:draft:'+currentUser.uid+':'+(leagueId||'staging')
   const [draft]=useState(()=>{try{return JSON.parse(localStorage.getItem(key))||{}}catch{return {}}})
@@ -292,6 +292,7 @@ export default function PredictionBuilder({
         <button type="button" className="bg-[#c8ff00] text-black p-3 rounded-xl font-bold w-full" onClick={onOpenReceipt}>Print my receipt</button>
         <button type="button" className="w-full rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 py-3 text-sm font-bold" aria-controls="pick-composer" aria-expanded={expanded} onClick={()=>expand(!expanded)}>{expanded?'Hide prediction form':'Show prediction form'}</button>
       </section>}
+      {full && activity}
       {canAddPick && <section id="pick-composer" hidden={full && !expanded} ref={composerRef} className="squircle bg-[#12121d] border border-white/10 p-6 shadow-xl">
         <div className="flex items-center justify-between mb-4">
           <div>
@@ -572,7 +573,7 @@ export default function PredictionBuilder({
           </div>
         </div>
       </section>}
-
+      {!full && activity}
       </div>
       {/* Right: My Predictions List */}
       <section className="lg:col-span-7 squircle bg-[#12121d] border border-white/10 p-6 shadow-xl">

@@ -1,7 +1,31 @@
 import { useState } from 'react';
 import { timestampToMs } from '../lib/scoring';
 import { unreadItems } from '../lib/activity';
-export function CatchUp({ items: allItems, members, uid, onJump }) {
+export function LeagueActivity({ counts, members, onView, onDismiss }) {
+  const [expanded, setExpanded] = useState(false);
+  const groups = [...counts];
+  return (
+    <section className="rounded-2xl px-4 pb-2 bg-[#151520] border border-white/10 text-sm">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="font-bold text-[#c8ff00]">League activity</h2>
+        <button type="button" className="min-h-11 text-xs text-slate-300" onClick={onDismiss}>Dismiss</button>
+      </div>
+      {groups.slice(0, expanded ? groups.length : 2).map(([id, count]) => (
+        <p key={id} className="break-words">
+          {members.find(m => m.uid === id)?.displayName || 'A player'} added {count} {count === 1 ? 'prediction' : 'predictions'}.
+        </p>
+      ))}
+      <div className="flex flex-wrap justify-between gap-x-3">
+        <button type="button" className="min-h-11 font-bold text-[#c8ff00]" onClick={onView}>View league →</button>
+        {groups.length > 2 && <button type="button" aria-expanded={expanded} className="min-h-11 text-slate-300" onClick={() => setExpanded(!expanded)}>
+          {expanded ? 'Show fewer' : 'Show ' + (groups.length - 2) + ' more'}
+        </button>}
+      </div>
+    </section>
+  );
+}
+
+export function CatchUp({ items: allItems, members, uid, onJump, hideOtherPicks }) {
   const [dismissed, dismiss] = useState(() => new Set());
   const items = unreadItems(allItems, dismissed);
   const [expanded, expand] = useState(false);
@@ -29,7 +53,7 @@ export function CatchUp({ items: allItems, members, uid, onJump }) {
                 {p.uid === uid
                   ? 'You'
                   : members.find((m) => m.uid === p.uid)?.displayName || p.authorName}{' '}
-                · {p.text}
+                {(!hideOtherPicks || p.uid === uid) && <>· {p.text}</>}
               </span>
             )}
           </button>

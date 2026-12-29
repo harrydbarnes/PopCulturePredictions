@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { changes, mergeChanges, resumeItems, unreadItems, snapshot, recordChange } from './activity.js';
+import { preLockActivity, changes, mergeChanges, resumeItems, unreadItems, snapshot, recordChange } from './activity.js';
 const members = ['a', 'b', 'c'].map((uid) => ({ uid, lockedInEarly: true }));
 const pick = {
   id: 'p',
@@ -83,4 +83,20 @@ test('dismissed events stay hidden while new picks and changed verdicts appear',
   assert.deepEqual(unreadItems(merged, dismissed), [other]);
   const correction = { ...hit, label: 'Back to pending' };
   assert.deepEqual(unreadItems(mergeChanges(merged, [correction]).items, dismissed), [correction, other]);
+});
+
+test('pre-lock activity groups new picks by player and keeps veto alerts separate', () => {
+  const picks = ['a','b','b','c'].map((uid, i) => ({ ...pick, id: String(i), uid }));
+  const additions = changes(snapshot(members, [], 0), snapshot(members, picks, 0), picks, 'a')
+    .filter(item => item.label === 'New pick');
+  const alerts = [
+    { label: 'New veto vote', p: picks[0] },
+    { label: 'Vetoed · credits refunded', p: picks[1] },
+  ];
+  const items = [...additions, ...alerts, { target: 'standings' }];
+  const summary = preLockActivity(items, 'a');
+  assert.deepEqual([...summary.counts], [['b', 2], ['c', 1]]);
+  assert.equal(summary.additions.length, 3);
+  assert.deepEqual(summary.alerts, alerts);
+  assert.equal(items.length, 7);
 });

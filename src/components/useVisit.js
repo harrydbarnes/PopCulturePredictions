@@ -66,5 +66,10 @@ export function useVisit(id, uid, members, picks, penalty, ready) {
     }, 350);
     return () => clearTimeout(timer);
   }, [key, id, uid, members, picks, penalty, ready, session, wake]);
-  return visit?.key === key ? visit : { ranks: {}, items: [] };
+  function dismissEvents(events) {
+    setVisit(last => last?.key === key
+      ? { ...last, items: last.items.filter(item => !events.includes(item)) }
+      : last);
+  }
+  return visit?.key === key ? { ...visit, dismissEvents } : { ranks: {}, items: [] };
 }

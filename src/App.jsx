@@ -17,9 +17,9 @@ import {
 } from 'lucide-react';
 import {copyIntoLeague} from './lib/leagueStore'
 import {parseJoinInput,copyable,lateEntrant,CONFIDENCE_TIERS,getUsedCredits} from './lib/scoring'
-import {CatchUp, HitStamp} from './components/Activity'
+import {CatchUp, HitStamp, LeagueActivity} from './components/Activity'
 import {useVisit} from './components/useVisit'
-import {recordChange} from './lib/activity'
+import {recordChange, preLockActivity} from './lib/activity'
 import PredictionBuilder from './components/PredictionBuilder';
 import ModernDialog from './components/ModernDialog';
 import { isFirebaseConfigured } from './lib/firebase';
@@ -672,6 +672,8 @@ export default function App() {
 
   const latePenaltyValue = getLeagueLatePenalty(activeLeague);
   const visit = useVisit(activeLeague?.id,currentUser.uid,members,predictions,latePenaltyValue,ready && !joinLeagueOpen);
+  const visitItems = visit.items.filter(item => !item.p || predictions.some(p => p.id === item.p.id));
+  const activity = countdown.locked ? null : preLockActivity(visitItems, currentUser.uid);
   const [jump,setJump] = useState(null);
   const welcome = inviteStep === 'welcome' && joinPreview.status !== 'not-found';
   const checkingMembership = welcome && !loadError && (!leaguesReady ||
@@ -1546,7 +1548,8 @@ export default function App() {
         )}
 
         {ready && activeLeague && <CatchUp key={visit.key+visit.time} uid={currentUser.uid}
-          items={visit.items.filter(item=>!item.p||predictions.some(p=>p.id===item.p.id))}
+          items={activity ? activity.alerts : visitItems}
+          hideOtherPicks={!!activity}
           members={members} onJump={target=>{
             setJump({target,league:activeLeague.id})
             if(activeTab!=='league')switchTab('league')
@@ -1563,7 +1566,17 @@ export default function App() {
               league={activeLeague} count={members.length} />
           )}
           {activeTab === 'picks' && (
-            <PredictionBuilder members={members} isHost={activeLeague?.createdBy === currentUser.uid} key={currentUser.uid+activeLeague?.id} leagueId={activeLeague?.id} late={late} lateRemaining={lateRemaining} penalty={latePenaltyValue}
+            <PredictionBuilder
+              activity={activity?.additions.length > 0 && <LeagueActivity
+                counts={activity.counts}
+                members={members}
+                onDismiss={() => visit.dismissEvents(activity.additions)}
+                onView={() => {
+                  setJump({target: activity.additions[0].target, league: activeLeague.id});
+                  switchTab('league');
+                }}
+              />}
+              members={members} isHost={activeLeague?.createdBy === currentUser.uid} key={currentUser.uid+activeLeague?.id} leagueId={activeLeague?.id} late={late} lateRemaining={lateRemaining} penalty={latePenaltyValue}
               predictions={predictions}
               currentUser={currentUser}
               memberCount={members.length}

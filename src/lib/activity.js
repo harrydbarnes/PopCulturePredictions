@@ -99,3 +99,21 @@ export function resumeItems(last, old, now, picks, uid) {
 export function unreadItems(items, dismissed) {
   return items.filter(item => !dismissed.has(item));
 }
+
+// Keep other players' prediction text out of the pre-season recap.
+export function preLockActivity(items, uid) {
+  const counts = new Map();
+  const alerts = [];
+  const additions = [];
+  for (const item of items) {
+    if (!item.p) continue;
+    if (item.label === 'New pick') {
+      if (item.p.uid === uid) continue;
+      additions.push(item);
+      counts.set(item.p.uid, (counts.get(item.p.uid) || 0) + 1);
+    } else if (item.label === 'New veto vote' || item.label === 'Vetoed · credits refunded') {
+      alerts.push(item);
+    }
+  }
+  return { counts, alerts, additions };
+}
