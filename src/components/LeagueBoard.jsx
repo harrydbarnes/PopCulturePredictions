@@ -63,6 +63,7 @@ export default function LeagueBoard({
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [memberFilter, setMemberFilter] = useState('all');
   const [rulesOpen, setRulesOpen] = useState(false);
+  const [inviteOpen, setInviteOpen] = useState(false);
 
   // Host League Settings dialog
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -81,6 +82,7 @@ export default function LeagueBoard({
   useEffect(() => {
     setCategoryFilter('all');
     setMemberFilter('all');setStatus('all');
+    setInviteOpen(false);
   }, [league?.id]);
 
   useEffect(()=>{
@@ -147,6 +149,10 @@ export default function LeagueBoard({
   const me=rankedMembers.find(m=>m.uid===currentUser.uid)
   const above=rankedMembers.filter(m=>m.rank<me?.rank).at(-1)
   const gap=above ? above.score.total-me.score.total+1 : 0
+  const leagueHasResults = rankedMembers.some(
+    (m) => m.score.hits > 0 || m.score.missed > 0
+  );
+  const showSlipBar = scoringOpen && leagueHasResults;
 
   const categoryCounts = useMemo(() => {
     const counts = new Map();
@@ -257,20 +263,39 @@ export default function LeagueBoard({
   return (
     <div className="league-panel space-y-6 content-arrive">
       {/* League Header Banner */}
-      <section className="squircle bg-gradient-to-r from-[#161627] via-[#1b142c] to-[#121a2a] border border-white/10 p-6 flex flex-wrap items-center justify-between gap-4">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2 text-xs font-mono-receipt uppercase tracking-widest text-[#c8ff00]">
-            <Users size={14} />
-            <span>
-              Active 2027 League ({members.length} {members.length === 1 ? 'Player' : 'Players'})
+      <section className="squircle bg-gradient-to-r from-[#161627] via-[#1b142c] to-[#121a2a] border border-white/10 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3.5 sm:gap-4">
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-mono-receipt uppercase tracking-wider text-[#c8ff00]">
+            <span className="inline-flex items-center gap-1.5">
+              <Users size={13} aria-hidden="true" />
+              {members.length} {members.length === 1 ? 'Player' : 'Players'}
             </span>
+            {league?.code && (
+              <>
+                <span className="text-white/25" aria-hidden="true">·</span>
+                <button
+                  type="button"
+                  onClick={handleCopyCode}
+                  title="Copy invite code"
+                  className="inline-flex items-center gap-1 rounded text-slate-300 hover:text-[#c8ff00] transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c8ff00]"
+                >
+                  <span className="text-slate-400 font-normal">Code</span>
+                  <span className="invite-code font-bold text-[#c8ff00]">{league.code}</span>
+                  {copiedCode ? (
+                    <Check size={12} className="text-emerald-400" aria-hidden="true" />
+                  ) : (
+                    <Copy size={12} className="text-slate-400" aria-hidden="true" />
+                  )}
+                </button>
+              </>
+            )}
             {scoringOpen && league?.unlocked && (
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-400/20 border border-amber-400/40 text-amber-200 text-[10px] font-bold">
                 <Unlock size={10} /> Unlocked
               </span>
             )}
           </div>
-          <div className="mt-1 flex items-center gap-2">
+          <div className="mt-1 flex items-center justify-between sm:justify-start gap-2">
             {leagues.length > 1 && onSelectLeague ? (
               <select
                 aria-label="Switch active league"
@@ -295,7 +320,7 @@ export default function LeagueBoard({
                 onClick={openHostSettings}
                 aria-label="League settings"
                 title="League settings"
-                className="shrink-0 p-2 rounded-xl bg-white/5 hover:bg-white/15 border border-white/10 text-slate-300 hover:text-white transition-colors"
+                className="shrink-0 p-2 rounded-xl bg-white/5 hover:bg-white/15 border border-white/10 text-slate-300 hover:text-white transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c8ff00]"
               >
                 <Settings size={16} />
               </button>
@@ -306,7 +331,7 @@ export default function LeagueBoard({
                 onClick={() => setLeaveConfirmOpen(true)}
                 aria-label="Leave league"
                 title="Leave league"
-                className="shrink-0 p-2 rounded-xl bg-white/5 hover:bg-rose-500/15 border border-white/10 hover:border-rose-500/40 text-slate-400 hover:text-rose-300 transition-colors"
+                className="shrink-0 p-2 rounded-xl bg-white/5 hover:bg-rose-500/15 border border-white/10 hover:border-rose-500/40 text-slate-400 hover:text-rose-300 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c8ff00]"
               >
                 <LogOut size={16} />
               </button>
@@ -314,60 +339,34 @@ export default function LeagueBoard({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex items-center gap-2 shrink-0">
           {league?.code && (
-            <>
-              <button
-                type="button"
-                onClick={handleCopyCode}
-                className="inline-flex items-center gap-2 min-h-[42px] px-4 py-2 rounded-xl bg-black/40 border border-white/15 hover:border-[#c8ff00] text-sm font-mono-receipt font-bold text-white transition-colors"
-                title="Copy invite code"
-              >
-                <span className="text-slate-400 font-normal">CODE:</span>
-                <span className="invite-code text-[#c8ff00]">{league.code}</span>
-                {copiedCode ? <Check size={15} className="text-emerald-400" /> : <Copy size={15} className="text-slate-400" />}
-              </button>
-
-              {canNativeShare && (
-                <button
-                  type="button"
-                  onClick={handleShareInviteLink}
-                  className="inline-flex items-center gap-1.5 min-h-[42px] px-3.5 py-2 rounded-xl bg-[#ff3b6b]/20 hover:bg-[#ff3b6b]/30 border border-[#ff3b6b]/40 text-sm font-semibold text-white transition-colors"
-                  title="Share invite link via WhatsApp, Messages, or apps"
-                >
-                  <Share2 size={15} className="text-[#ff7b9c]" />
-                  Share Invite
-                </button>
-              )}
-
-              <button
-                type="button"
-                onClick={handleCopyInviteLink}
-                className="inline-flex items-center gap-1.5 min-h-[42px] px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-sm font-semibold text-white transition-colors"
-                title="Copy 1-tap invite link"
-              >
-                {copiedLink ? <Check size={15} className="text-emerald-400" /> : <Link2 size={15} className="text-[#c8ff00]" />}
-                {copiedLink ? 'Copied!' : 'Copy link'}
-              </button>
-            </>
+            <button
+              type="button"
+              onClick={() => setInviteOpen(true)}
+              className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-xl bg-[#c8ff00] hover:bg-[#d8ff4d] text-black text-sm font-bold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c8ff00]"
+            >
+              <Share2 size={15} aria-hidden="true" />
+              Share
+            </button>
           )}
 
           <button
             type="button"
             onClick={onOpenJoinLeague}
-            className="inline-flex items-center gap-1.5 min-h-[42px] px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-sm font-semibold text-white transition-colors"
+            className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-sm font-semibold text-white transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c8ff00]"
           >
-            <LogIn size={15} />
-            Join another
+            <LogIn size={15} aria-hidden="true" />
+            Join
           </button>
 
           <button
             type="button"
             onClick={onOpenCreateLeague}
-            className="inline-flex items-center gap-1.5 min-h-[42px] px-3.5 py-2 rounded-xl bg-[#c8ff00] hover:bg-[#d8ff4d] text-black text-sm font-bold transition-colors"
+            className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-sm font-semibold text-white transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c8ff00]"
           >
-            <PlusCircle size={15} />
-            New League
+            <PlusCircle size={15} aria-hidden="true" />
+            New
           </button>
         </div>
       </section>
@@ -456,7 +455,7 @@ export default function LeagueBoard({
                     title={isFiltered ? 'Show all players' : `Show ${member.displayName}'s picks`}
                     className="group flex-1 min-w-0 flex items-center justify-between gap-3 text-left rounded-xl p-1 -m-1 hover:bg-white/[0.04] motion-safe:active:scale-[0.99] transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c8ff00]"
                   >
-                    <div className="flex items-center gap-3 min-w-0">
+                    <div className="flex items-center gap-3 flex-1 min-w-0">
                       {scoringOpen && <span className="w-9 shrink-0 text-center font-mono-receipt font-extrabold text-xs sm:text-sm text-slate-400 tabular-nums whitespace-nowrap">
                         {member.isTied ? `=#${member.rank}` : `#${member.rank}`}
                         {!!delta&&<span className={delta>0?'block text-[#c8ff00]':'block text-rose-400'} aria-label={(delta>0?'Up ':'Down ')+Math.abs(delta)}>{delta>0?'↑':'↓'}{Math.abs(delta)}</span>}
@@ -464,25 +463,57 @@ export default function LeagueBoard({
                       <span className="w-9 h-9 rounded-full bg-white/10 flex items-center justify-center text-lg shrink-0">
                         {member.avatarEmoji || '⚡'}
                       </span>
-                      <div className="min-w-0">
+                      <div className="flex-1 min-w-0 space-y-1">
                         <div className="flex items-center gap-1.5">
                           <span className={`font-bold truncate transition-colors group-hover:text-[#c8ff00] group-hover:underline ${isFiltered ? 'text-[#c8ff00]' : 'text-white'}`}>
                             {member.displayName}
                           </span>
                           {isMe && (
-                            <span className="text-[10px] font-mono-receipt uppercase px-1.5 py-0.5 rounded bg-[#c8ff00] text-black font-bold">
+                            <span className="text-[10px] font-mono-receipt uppercase px-1.5 py-0.5 rounded bg-[#c8ff00] text-black font-bold shrink-0">
                               You
                             </span>
                           )}
                         </div>
-                        <p className="text-xs text-slate-400">
-                          {scoringOpen && <>{member.score.hits} {member.score.hits === 1 ? 'hit' : 'hits'} · {member.score.pending} pending · </>}<span className="whitespace-nowrap">{member.score.count} {member.score.count === 1 ? 'pick' : 'picks'}</span>
+                        {showSlipBar && (
+                          <div className="flex items-center gap-[3px] w-full" aria-hidden="true">
+                            {member.score.count === 0 ? (
+                              <span className="h-1.5 flex-1 rounded-full bg-slate-400/15" />
+                            ) : (
+                              <>
+                                {Array.from({ length: member.score.hits }).map((_, i) => (
+                                  <span key={`h-${i}`} className="h-1.5 flex-1 min-w-0 rounded-full bg-emerald-400" />
+                                ))}
+                                {Array.from({ length: member.score.missed }).map((_, i) => (
+                                  <span key={`m-${i}`} className="h-1.5 flex-1 min-w-0 rounded-full bg-rose-400" />
+                                ))}
+                                {Array.from({ length: member.score.pending }).map((_, i) => (
+                                  <span key={`p-${i}`} className="h-1.5 flex-1 min-w-0 rounded-full bg-slate-400/30" />
+                                ))}
+                              </>
+                            )}
+                          </div>
+                        )}
+                        <p className="text-xs text-slate-400 tabular-nums leading-tight truncate">
+                          <span className="whitespace-nowrap">
+                            {member.score.count} {member.score.count === 1 ? 'pick' : 'picks'}
+                          </span>
+                          {showSlipBar && (member.score.hits > 0 || member.score.missed > 0) && (
+                            <>
+                              {' · '}
+                              <span>
+                                {member.score.hits}/{member.score.count} hit
+                              </span>
+                              <span className="sr-only">
+                                {`, ${member.score.missed} missed, ${member.score.pending} pending`}
+                              </span>
+                            </>
+                          )}
                         </p>
                       </div>
                     </div>
 
-                    <div className="text-right shrink-0">
-                      <div className="font-mono-receipt text-lg font-extrabold text-[#c8ff00] leading-none">
+                    <div className={`${scoringOpen ? 'w-11' : ''} text-right shrink-0`}>
+                      <div className="font-mono-receipt text-lg font-extrabold text-[#c8ff00] leading-none tabular-nums">
                         {scoringOpen ? member.score.total : getUsedCredits(predictions, member.uid, memberCount) + '/' + MAX_SLIP_CREDITS}
                       </div>
                       <div className="text-[10px] uppercase text-slate-500">
@@ -507,6 +538,22 @@ export default function LeagueBoard({
               );
             })}
           </ol>
+          {showSlipBar && (
+            <div className="flex items-center justify-center gap-4 pt-3 text-xs text-slate-400" aria-hidden="true">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-2.5 h-1.5 rounded-full bg-emerald-400" />
+                Hit
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-2.5 h-1.5 rounded-full bg-rose-400" />
+                Missed
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-2.5 h-1.5 rounded-full bg-slate-400/30" />
+                Pending
+              </span>
+            </div>
+          )}
           {scoringOpen && <Awards members={members} predictions={predictions} penalty={latePenaltyValue}/>}
         </section>
 
@@ -877,6 +924,61 @@ export default function LeagueBoard({
             )}
           </div>
         )}
+      </ModernDialog>
+
+      {/* Share / Invite Modal */}
+      <ModernDialog
+        open={inviteOpen}
+        onClose={() => setInviteOpen(false)}
+        title={`Invite to ${league?.name || 'league'}`}
+        subtitle="Send the invite link or code to your group chat."
+      >
+        <div className="space-y-3">
+          {league?.code && (
+            <div className="flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-black/40 border border-white/15">
+              <div>
+                <div className="text-[11px] font-mono-receipt uppercase tracking-wider text-slate-400">
+                  Invite code
+                </div>
+                <div className="font-mono-receipt text-2xl font-extrabold tracking-widest text-[#c8ff00] leading-tight">
+                  {league.code}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={handleCopyCode}
+                className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-bold text-white transition-colors"
+              >
+                {copiedCode ? <Check size={14} className="text-emerald-400" aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
+                {copiedCode ? 'Copied' : 'Copy code'}
+              </button>
+            </div>
+          )}
+
+          {canNativeShare && (
+            <button
+              type="button"
+              onClick={handleShareInviteLink}
+              className="w-full inline-flex items-center justify-center gap-2 min-h-[46px] px-4 py-2.5 rounded-xl bg-[#c8ff00] hover:bg-[#d8ff4d] text-black font-display font-extrabold text-sm transition-colors"
+            >
+              <Share2 size={16} aria-hidden="true" />
+              Share invite link
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={handleCopyInviteLink}
+            className={`w-full inline-flex items-center justify-center gap-2 min-h-[46px] px-4 py-2.5 rounded-xl text-sm font-bold transition-colors ${
+              canNativeShare
+                ? 'bg-white/5 hover:bg-white/10 border border-white/10 text-white'
+                : 'bg-[#c8ff00] hover:bg-[#d8ff4d] text-black font-display font-extrabold'
+            }`}
+          >
+            {copiedLink ? <Check size={16} className="text-emerald-400" aria-hidden="true" /> : <Link2 size={16} className={canNativeShare ? 'text-[#c8ff00]' : ''} aria-hidden="true" />}
+            {copiedLink ? 'Link copied!' : 'Copy invite link'}
+          </button>
+        </div>
       </ModernDialog>
 
       {/* Non-host Leave League Confirmation Modal */}
