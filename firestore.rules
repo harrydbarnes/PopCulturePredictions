@@ -420,8 +420,14 @@ service cloud.firestore {
         allow read: if isLeagueMember(leagueId);
 
         // League members can create their own predictions starting as 'pending', loneWolf == false, empty vetoUids, null/omitted vetoedAt, and empty reactions.
+        // Temporary 1 Jan 2027 UTC catch-up window (closes automatically at 2027-01-02T00:00:00Z):
+        // Firestore rules cannot count pre-lock predictions in a subcollection, so the client restricts this
+        // 1-day window to players with fewer than 4 pre-lock active picks and enforces the 12-credit cap,
+        // matching the existing client-side credit-cap trust model.
         allow create: if isLeagueMember(leagueId) &&
-                         (request.time < timestamp.date(2027,1,1) || getLeague(leagueId).get('unlocked',false) ||
+                         (request.time < timestamp.date(2027,1,1) ||
+                          request.time < timestamp.date(2027, 1, 2) ||
+                          getLeague(leagueId).get('unlocked',false) ||
                           lateEntry() || replacement(request.resource.data)) &&
                          isValidPrediction(request.resource.data) &&
                          request.resource.data.uid == request.auth.uid &&

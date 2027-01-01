@@ -5,6 +5,7 @@ import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { Plus, Sparkles, Trash2, CheckCircle2, XCircle, Flame, Ban, Pencil, Check, X, Lock, KeyRound } from 'lucide-react';
 import {
   CATEGORIES,
+  CATCHUP_MIN_PICKS,
   CONFIDENCE_TIERS,
   MAX_SLIP_CREDITS,
   VETO_GRACE_MS, timeLeft, calculateMemberScore,
@@ -45,7 +46,7 @@ export default function PredictionBuilder({
   onEditPrediction,
   onDeletePrediction,
   onClearPredictions,
-  onOpenReceipt,activity,leagueId,late,lateRemaining,penalty,isHost,members,
+  onOpenReceipt,activity,leagueId,late,lateRemaining,catchUp,catchUpRemaining,penalty,isHost,members,
 }) {
   const key='pc27:draft:'+currentUser.uid+':'+(leagueId||'staging')
   const [draft]=useState(()=>{try{return JSON.parse(localStorage.getItem(key))||{}}catch{return {}}})
@@ -87,14 +88,14 @@ export default function PredictionBuilder({
   const potential=myPredictions.reduce((sum,p)=>sum+getPotentialPoints(p,memberCount),0);
   const selectedCategory = getCategoryById(categoryId);
   const usedCredits = getUsedCredits(predictions, currentUser.uid, memberCount);
-  const remainingCredits = Math.min(Math.max(0, MAX_SLIP_CREDITS - usedCredits),isLocked&&!late?vetoGrace.allowanceCredits||0:12);
+  const remainingCredits = Math.min(Math.max(0, MAX_SLIP_CREDITS - usedCredits),isLocked&&!late&&!catchUp?vetoGrace.allowanceCredits||0:12);
   const [showCode,setShowCode]=useState(false)
-  const full=usedCredits===12&&(!isLocked||late)
+  const full=usedCredits===12&&(!isLocked||late||catchUp)
   const visible=myPredictions.filter(p=>matchesStatus(p,status,memberCount))
   const selectedTier = CONFIDENCE_TIERS[tier] || CONFIDENCE_TIERS.safe;
   const selectedTierCost = selectedTier.cost || 1;
   const canAffordSelectedTier = remainingCredits >= selectedTierCost;
-  const canAddPick = late || !isLocked || Boolean(vetoGrace?.active);
+  const canAddPick = late || catchUp || !isLocked || Boolean(vetoGrace?.active);
   const lockedScore = !canAddPick && calculateMemberScore(members.find(m => m.uid === currentUser.uid) || currentUser, predictions, memberCount, penalty);
   const showPreview = !!text.trim() && canAddPick && canAffordSelectedTier && remainingCredits > 0;
   const afterSubmitCredits = Math.max(0, remainingCredits - selectedTierCost);
@@ -308,9 +309,15 @@ export default function PredictionBuilder({
           </span>
         </div>
 
-        {/* 5-day post-deadline veto grace banner */}
+        {/* 5-day post-deadline veto grace / 1 Jan catch-up banner */}
         {late && <p>Late entry · {lateRemaining} left · {penalty ? penalty + " pts overall" : "No penalty"}</p>}
-        {isLocked && !late && vetoGrace?.active && (
+        {catchUp && !late && (
+          <div className="mb-4 p-3 rounded-xl bg-amber-500/15 border border-amber-400/40 text-amber-100 text-xs leading-snug">
+            <span className="font-bold text-amber-300">Catch-up window · {catchUpRemaining} left.</span>{' '}
+            You had fewer than {CATCHUP_MIN_PICKS} picks before lock, so you can fill up to all {MAX_SLIP_CREDITS} credits until midnight UTC tonight.
+          </div>
+        )}
+        {isLocked && !late && !catchUp && vetoGrace?.active && (
           <div className="mb-4 p-3 rounded-xl bg-amber-500/15 border border-amber-400/40 text-amber-100 text-xs leading-snug">
             <span className="font-bold text-amber-300">{remainingCredits} replacement credits · Next expiry</span>{' '}
             {timeLeft(vetoGrace.endsAtMs - Date.now())} remaining.
@@ -357,7 +364,7 @@ export default function PredictionBuilder({
           </div>
           <p className="text-[11px] text-slate-400 mt-2">
             {remainingCredits === 0
-              ? 'That’s your lot. Make it count! Delete a pick to free up credits.'
+              ? (isLocked ? 'That’s your lot. Make it count!' : 'That’s your lot. Make it count! Delete a pick to free up credits.')
               : hitsZero
               ? `${selectedTier.label} (−${selectedTierCost}cr) uses your last ${selectedTierCost === 1 ? 'credit' : 'credits'} of ${MAX_SLIP_CREDITS}.`
               : `${MAX_SLIP_CREDITS} credits to fill your slip. Play it safe for more picks, or go big for fewer.`}
@@ -493,7 +500,7 @@ export default function PredictionBuilder({
               <>
                 <Plus size={17} strokeWidth={3} className="shrink-0" />
                 <span className="tabular-nums">
-                  {isLocked && !late && vetoGrace?.active
+                  {isLocked && !late && !catchUp && vetoGrace?.active
                     ? `Replace (−${selectedTierCost}cr · ${afterSubmitCredits} cr left)`
                     : `Add Pick · −${selectedTierCost}cr (${afterSubmitCredits} cr left)`}
                 </span>

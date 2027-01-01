@@ -55,6 +55,9 @@ export const REACTION_TYPES = [
 ];
 
 const LOCK_DATE_2027 = new Date('2027-01-01T00:00:00Z');
+// Temporary catch-up window through the end of 1 Jan 2027 UTC (closes 2 Jan 2027 00:00 UTC)
+const CATCHUP_WINDOW_END_2027 = new Date('2027-01-02T00:00:00Z');
+export const CATCHUP_MIN_PICKS = 4;
 // Veto voting stays open through the first five days of 2027 (closes 6 Jan 2027 00:00 UTC)
 const VETO_WINDOW_END_2027 = new Date('2027-01-06T00:00:00Z');
 
@@ -295,6 +298,28 @@ export function lateEntrant(member, nowMs = Date.now()) {
   const joined = timestampToMs(member?.joinedAt);
   return !member?.lockedInEarly && joined >= LOCK_DATE_2027.getTime() &&
     joined <= nowMs && nowMs <= joined + LATE_WINDOW_MS;
+}
+
+export function isCatchUpWindowOpen(nowMs = Date.now()) {
+  const ms = typeof nowMs === 'number' ? nowMs : nowMs.getTime();
+  return ms >= LOCK_DATE_2027.getTime() && ms < CATCHUP_WINDOW_END_2027.getTime();
+}
+
+export function catchUpTimeLeft(nowMs = Date.now()) {
+  const ms = typeof nowMs === 'number' ? nowMs : nowMs.getTime();
+  return timeLeft(CATCHUP_WINDOW_END_2027.getTime() - ms);
+}
+
+// Players with fewer than 4 active pre-lock picks can top up to all 12 credits until 2 Jan 2027 00:00 UTC.
+export function isCatchUpEligible(predictions, uid, memberCount = 1, nowMs = Date.now()) {
+  if (!isCatchUpWindowOpen(nowMs)) return false;
+  const preLockActiveCount = predictions.filter((p) => {
+    if (p.uid !== uid) return false;
+    if (isPredictionVetoed(p, memberCount)) return false;
+    const createdMs = timestampToMs(p.createdAt);
+    return createdMs > 0 && createdMs < LOCK_DATE_2027.getTime();
+  }).length;
+  return preLockActiveCount < CATCHUP_MIN_PICKS;
 }
 export function copyable(list,uid,count){
  let left=MAX_SLIP_CREDITS

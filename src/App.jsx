@@ -47,6 +47,7 @@ import {
 } from './lib/leagueStore';
 import {
   MAX_SLIP_CREDITS,
+  catchUpTimeLeft,
   formatPossessive,
   generateLeagueCode,
   get2027Countdown, lateTimeLeft, timeLeft,
@@ -54,6 +55,7 @@ import {
   getVetoGraceInfo,
   getVetoThreshold,
   isBefore2027Lock,
+  isCatchUpEligible,
   isVetoWindowOpen,
 } from './lib/scoring';
 
@@ -684,16 +686,24 @@ export default function App() {
     leagues.some(l => l.code?.toUpperCase() === joinCode.trim().toUpperCase()));
   const inviteFailed = joinPreview.status === 'error' || Boolean(loadError);
   const matched = joinPreview.status === 'found' && joinPreview.league;
+  const nowMs = Math.max(clock, Date.now());
   const isEffectivelyLocked = countdown.locked && !activeLeague?.unlocked;
-  const vetoGrace=getVetoGraceInfo(predictions,currentUser.uid,members.length,Math.max(clock,Date.now()))
-  const late=isEffectivelyLocked && lateEntrant(myMemberRecord)
-  const lateRemaining = late ? lateTimeLeft(myMemberRecord) : '';
+  const vetoGrace=getVetoGraceInfo(predictions,currentUser.uid,members.length,nowMs)
+  const late=isEffectivelyLocked && lateEntrant(myMemberRecord, nowMs)
+  const lateRemaining = late ? lateTimeLeft(myMemberRecord, nowMs) : '';
+  const catchUp = Boolean(
+    activeLeague &&
+    isEffectivelyLocked &&
+    !late &&
+    isCatchUpEligible(predictions, currentUser.uid, members.length, nowMs)
+  );
+  const catchUpRemaining = catchUp ? catchUpTimeLeft(nowMs) : '';
   const routed=useRef(false)
   useEffect(()=>{
     if(!ready||routed.current||joinLeagueOpen||!activeLeague)return
     routed.current=true
-    if(isEffectivelyLocked&&!vetoGrace.active&&!late)setActiveTab('league')
-  },[ready,activeLeague,joinLeagueOpen,isEffectivelyLocked,vetoGrace.active,late])
+    if(isEffectivelyLocked&&!vetoGrace.active&&!late&&!catchUp)setActiveTab('league')
+  },[ready,activeLeague,joinLeagueOpen,isEffectivelyLocked,vetoGrace.active,late,catchUp])
 
   const handleDismissRecoveryNudge = useCallback(() => {
     setSavedFor(currentUser.uid);
@@ -759,7 +769,8 @@ export default function App() {
           showToast('Saved on this device. Join a league to submit.')
           return true
         }
-        const restricted=!isBefore2027Lock()&&!activeLeague.unlocked&&!lateEntrant(myMemberRecord)
+        const isCatchUp = !isBefore2027Lock() && !activeLeague.unlocked && !lateEntrant(myMemberRecord) && isCatchUpEligible(predictions, currentUser.uid, members.length);
+        const restricted = !isBefore2027Lock() && !activeLeague.unlocked && !lateEntrant(myMemberRecord) && !isCatchUp;
         const grace=getVetoGraceInfo(predictions,currentUser.uid,members.length)
         if(restricted&&cost>grace.allowanceCredits)throw Error('Replacement allowance expired.')
         const targetLeagueId=activeLeague.id
@@ -1459,7 +1470,7 @@ export default function App() {
         {activeTab !== 'receipt' && (
           <div
             className={`countdown-bar mb-5 px-3.5 py-2 rounded-2xl border flex items-center justify-between gap-2 text-[11px] sm:text-xs font-mono-receipt ${
-              countdown.locked && activeLeague?.unlocked
+              (countdown.locked && activeLeague?.unlocked) || catchUp
                 ? 'bg-amber-500/10 border-amber-400/35 text-amber-200'
                 : isEffectivelyLocked
                 ? 'bg-rose-500/10 border-rose-500/30 text-rose-200'
@@ -1469,6 +1480,8 @@ export default function App() {
             <div className="flex items-center gap-1.5 font-bold min-w-0">
               {countdown.locked && activeLeague?.unlocked ? (
                 <Unlock size={13} className="text-amber-300 shrink-0" />
+              ) : catchUp ? (
+                <Hourglass size={13} className="text-amber-300 shrink-0" />
               ) : isEffectivelyLocked ? (
                 <Lock size={13} className="text-rose-400 shrink-0" />
               ) : (
@@ -1478,7 +1491,9 @@ export default function App() {
                 {countdown.locked && activeLeague?.unlocked ? (
                   'Unlocked by host — slips open'
                 ) : isEffectivelyLocked ? (
-                  late ? `Late entry · ${lateRemaining} left` : vetoGrace.active
+                  late ? `Late entry · ${lateRemaining} left`
+                    : catchUp ? `Catch-up open · ${catchUpRemaining} left`
+                    : vetoGrace.active
                     ? `Veto replacement · ${timeLeft(vetoGrace.endsAtMs - Date.now())} left`
                     : isVetoWindowOpen()
                     ? '2027 slips locked · veto open until 5 Jan'
@@ -1565,7 +1580,7 @@ export default function App() {
           {loadError ? <p role="alert">Could not connect. Refresh to retry.</p> : <ProgressCircle label="Loading your leagues" />}
         </div>) :
         <div key={activeTab+':'+activeLeague?.id} id="view-heading" tabIndex={-1} className="outline-none tab-panel-enter">
-          {activeTab === 'picks' && activeLeague && (!isEffectivelyLocked || late) && !predictions.some(p => p.uid === currentUser.uid) && (
+          {activeTab === 'picks' && activeLeague && (!isEffectivelyLocked || late || catchUp) && !predictions.some(p => p.uid === currentUser.uid) && (
             <FirstPickWelcome key={welcomeKey(currentUser.uid, activeLeague.id)} member={myMemberRecord}
               league={activeLeague} count={members.length} />
           )}
@@ -1580,7 +1595,7 @@ export default function App() {
                   switchTab('league');
                 }}
               />}
-              members={members} isHost={activeLeague?.createdBy === currentUser.uid} key={currentUser.uid+activeLeague?.id} leagueId={activeLeague?.id} late={late} lateRemaining={lateRemaining} penalty={latePenaltyValue}
+              members={members} isHost={activeLeague?.createdBy === currentUser.uid} key={currentUser.uid+activeLeague?.id} leagueId={activeLeague?.id} late={late} lateRemaining={lateRemaining} catchUp={catchUp} catchUpRemaining={catchUpRemaining} penalty={latePenaltyValue}
               predictions={predictions}
               currentUser={currentUser}
               memberCount={members.length}
@@ -1654,7 +1669,7 @@ export default function App() {
               >
                 <ReceiptShareCard key={activeLeague?.id}
                   member={myMemberRecord}
-                  onMakePick={!activeLeague || !isEffectivelyLocked || late || vetoGrace.active
+                  onMakePick={!activeLeague || !isEffectivelyLocked || late || catchUp || vetoGrace.active
                     ? () => switchTab('picks', { scrollTargetSelector: '#pick-composer' }) : undefined}
                   predictions={predictions}
                   league={activeLeague}

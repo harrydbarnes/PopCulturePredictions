@@ -23,6 +23,10 @@ for (const locked of [false, true]) {
           /timestamp.date\(2027,\s*1,\s*1\)/g,
           locked ? 'timestamp.date(2020,1,1)' : 'timestamp.date(2090,1,1)',
         )
+        .replaceAll(
+          /timestamp.date\(2027,\s*1,\s*2\)/g,
+          locked ? 'timestamp.date(2020,1,2)' : 'timestamp.date(2090,1,2)',
+        )
         .replaceAll('timestamp.date(2027, 1, 6)', 'timestamp.date(2090,1,6)'),
     },
   });

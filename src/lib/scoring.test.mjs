@@ -8,6 +8,7 @@ import {
   getUsedCredits,
   get2027Countdown,
   lateEntrant, lateTimeLeft, timeLeft,
+  isCatchUpWindowOpen, isCatchUpEligible, catchUpTimeLeft,
   copyable,
   calculateMemberScore,
 } from './scoring.js';
@@ -89,4 +90,32 @@ test('a replacement clears only the spent veto countdown', () => {
   picks.push({ ...call, id: 'replacement', tier: 'safe', createdAt: jan + 2 });
   const grace = getVetoGraceInfo(picks, 'a', 2, jan + 3);
   assert.deepEqual(grace.refunds.map(r => r.id), ['second']);
+});
+
+test('catch-up window opens for < 4 pre-lock active picks until 2 Jan UTC', () => {
+  assert.equal(isCatchUpWindowOpen(jan - 1), false);
+  assert.equal(isCatchUpWindowOpen(jan), true);
+  assert.equal(isCatchUpWindowOpen(jan + day - 1), true);
+  assert.equal(isCatchUpWindowOpen(jan + day), false);
+
+  const threePreLock = [1, 2, 3].map((i) => ({ ...call, id: 'pre' + i, tier: 'safe', createdAt: jan - i * 1000 }));
+  assert.equal(isCatchUpEligible(threePreLock, 'a', 3, jan + 1000), true);
+
+  // Adding catch-up picks on 1 Jan keeps the player eligible to fill up to 12 credits
+  const withCatchUp = [
+    ...threePreLock,
+    { ...call, id: 'c1', tier: 'safe', createdAt: jan + 500 },
+    { ...call, id: 'c2', tier: 'safe', createdAt: null },
+  ];
+  assert.equal(isCatchUpEligible(withCatchUp, 'a', 3, jan + 1000), true);
+  assert.equal(isCatchUpEligible(withCatchUp, 'a', 3, jan + day), false);
+
+  // 4+ active pre-lock picks do not qualify, unless a veto drops them below 4
+  const fourPreLock = [...threePreLock, { ...call, id: 'pre4', tier: 'safe', createdAt: jan - 4000 }];
+  assert.equal(isCatchUpEligible(fourPreLock, 'a', 3, jan + 1000), false);
+  const vetoedOne = [{ ...fourPreLock[0], vetoedAt: jan + 100 }, ...fourPreLock.slice(1)];
+  assert.equal(isCatchUpEligible(vetoedOne, 'a', 3, jan + 1000), true);
+
+  assert.equal(catchUpTimeLeft(jan + 10 * 3600000 + 30 * 60000), '13h 30m');
+  assert.equal(catchUpTimeLeft(jan + day), '0m');
 });
