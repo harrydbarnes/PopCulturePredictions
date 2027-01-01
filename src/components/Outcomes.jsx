@@ -47,7 +47,7 @@ export function Outcomes({ pred, update, isHost = false }) {
     else apply(patch);
   }
   return (
-    <div className="flex flex-wrap gap-1 mt-2">
+    <div className="flex flex-wrap items-center gap-2">
       {Object.entries({
         pending: 'Pending',
         hit: 'Hit',
@@ -59,10 +59,10 @@ export function Outcomes({ pred, update, isHost = false }) {
           key={id}
           disabled={busy || pred.status === id}
           aria-pressed={id === 'wolf' ? !!pred.loneWolf : pred.status === id}
-          className="px-2 py-2 rounded-lg bg-white/5 text-xs font-bold aria-pressed:bg-[#c8ff00] aria-pressed:text-black"
+          className="inline-flex items-center justify-center min-h-[34px] px-2 sm:px-2.5 py-1.5 rounded-lg border border-transparent bg-white/5 enabled:hover:bg-white/10 text-slate-200 text-xs font-bold leading-none transition-colors disabled:cursor-default aria-pressed:bg-[#c8ff00] aria-pressed:text-black aria-pressed:border-[#c8ff00] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c8ff00]"
           onClick={() => choose(id)}
         >
-          {label}
+          <span className="btn-label-trim">{label}</span>
         </button>
       ))}
       {confirm && (

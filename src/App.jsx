@@ -670,6 +670,10 @@ export default function App() {
     [members, currentUser]
   );
 
+  const liveReceiptMember = receiptMember
+    ? members.find((m) => m.uid === receiptMember.uid) || receiptMember
+    : null;
+
   const latePenaltyValue = getLeagueLatePenalty(activeLeague);
   const visit = useVisit(activeLeague?.id,currentUser.uid,members,predictions,latePenaltyValue,ready && !joinLeagueOpen);
   const visitItems = visit.items.filter(item => !item.p || predictions.some(p => p.id === item.p.id));
@@ -1931,26 +1935,30 @@ export default function App() {
 
       {/* Member Receipt Modal */}
       <ModernDialog
-        open={Boolean(receiptMember)}
+        open={Boolean(liveReceiptMember)}
         onClose={() => setReceiptMember(null)}
-        title={receiptMember ? `${formatPossessive(receiptMember.displayName)} 2027 Receipt` : 'Receipt'}
-        subtitle="Preview or download this player's 2027 prediction receipt."
+        title={liveReceiptMember ? `${formatPossessive(liveReceiptMember.displayName)} 2027 Receipt` : 'Receipt'}
+        subtitle={
+          liveReceiptMember?.uid === currentUser.uid
+            ? 'Pick a style and share or save your slip.'
+            : "Preview or download this player's 2027 prediction receipt."
+        }
       >
-        {receiptMember && (
+        {liveReceiptMember && (
           <Suspense
             fallback={
               <div className="grid place-items-center py-8"><ProgressCircle label="Loading receipt" /></div>
             }
           >
-            <ReceiptShareCard key={activeLeague?.id}
-              member={receiptMember}
+            <ReceiptShareCard key={`${activeLeague?.id}:${liveReceiptMember.uid}`}
+              member={liveReceiptMember}
               members={members}
               predictions={predictions}
               league={activeLeague}
               memberCount={members.length}
               latePenaltyValue={latePenaltyValue}
-              isOwnCard={Boolean(receiptMember.uid === currentUser.uid)}
-              canSaveTheme={Boolean(receiptMember.uid === currentUser.uid)}
+              isOwnCard={Boolean(liveReceiptMember.uid === currentUser.uid)}
+              canSaveTheme={Boolean(liveReceiptMember.uid === currentUser.uid)}
               onSaveTheme={handleSaveReceiptTheme}
             />
           </Suspense>

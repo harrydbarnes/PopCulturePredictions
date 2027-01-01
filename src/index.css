@@ -52,6 +52,10 @@ body {
   font-size-adjust: from-font;
 }
 
+.btn-label-trim {
+  text-box: trim-both cap alphabetic;
+}
+
 button,
 a,
 select,

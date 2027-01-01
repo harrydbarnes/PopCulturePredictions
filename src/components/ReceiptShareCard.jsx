@@ -166,66 +166,7 @@ export default function ReceiptShareCard({
     );
   }
 
-  return (
-    <div id="receipt-share-controls" className="content-arrive scroll-mt-32 flex flex-col items-center gap-3.5">
-      {reviewAvailable&&isOwnCard&&!isEmpty&&<button type="button" aria-pressed={review} className="text-sm text-[#c8ff00] py-2" onClick={()=>setReview(!review)}>{review?'Show standard receipt':'View 2027 year in review'}</button>}
-      {/* Theme Switcher + Export */}
-      <div className="w-full max-w-[390px] flex flex-col gap-2.5">
-        <div className="grid grid-cols-2 gap-2">
-          {RECEIPT_THEMES.map((t) => (
-            <button
-              disabled={sharing||downloading} key={t.id}
-              type="button"
-              onClick={() => handleSelectTheme(t.id)}
-              aria-pressed={themeId === t.id}
-              className={`min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors text-center ${
-                themeId === t.id
-                  ? 'bg-white text-black border-white'
-                  : 'bg-white/5 text-slate-300 border-white/10 hover:bg-white/10'
-              }`}
-            >
-              {t.name}
-            </button>
-          ))}
-        </div>
-
-        <div key={String(detached)} className={`flex items-center justify-center gap-2.5 ${detached?"budget-number-pop":""}`}>
-          {canNativeShare && (
-            <button
-              type="button"
-              onClick={handleNativeShare}
-              disabled={sharing || downloading || isEmpty}
-              className="flex-1 inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-full bg-[#c8ff00] !text-black disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold text-xs uppercase tracking-wider transition-colors"
-            >
-              {sharing ? <Loader2 size={15} className="motion-safe:animate-spin" /> : <Share2 size={15} />}
-              {sharing ? 'Preparing...' : retry===signature?'Tap to open share sheet':'Share Receipt'}
-            </button>
-          )}
-
-          <button
-            type="button"
-            onClick={handleDownload}
-            disabled={sharing || downloading || isEmpty}
-            className="flex-1 inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-full bg-white/10 !text-white disabled:opacity-40 disabled:cursor-not-allowed text-black font-bold text-xs uppercase tracking-wider transition-colors"
-          >
-            {downloading ? <Loader2 size={15} className="motion-safe:animate-spin" /> : <Download size={15} />}
-            {downloading ? 'Saving…' : 'Save PNG'}
-          </button>
-        </div>
-
-        {!isEmpty&&<div className="flex gap-3 justify-center flex-wrap text-sm">
-          <button type="button" onClick={copyText}>Copy text</button>
-          {league?.code&&<label htmlFor={codeId} className="inline-flex min-h-[44px] items-center gap-2"><input id={codeId} type="checkbox" checked={includeCode} disabled={sharing||downloading} onChange={e=>setInclude(e.target.checked)}/> Include private invite code</label>}
-        </div>}
-        <span role="status" className="text-center text-sm">{message}</span>
-        {isEmpty && (
-          <p className="text-center text-xs text-slate-400">
-            Add at least one pick in My Picks before sharing or saving your slip.
-          </p>
-        )}
-      </div>
-
-      <Printer empty={isEmpty} onTear={()=>setDetached(true)}>
+  const receiptNode = (
       <div
         ref={receiptRef}
         className="w-full max-w-[390px] select-none drop-shadow-[0_24px_48px_rgba(0,0,0,0.6)]"
@@ -356,7 +297,82 @@ export default function ReceiptShareCard({
 
         <div className="receipt-zig-bottom" />
       </div>
-      </Printer>
+  );
+
+  return (
+    <div id="receipt-share-controls" className="content-arrive scroll-mt-32 flex flex-col items-center gap-3.5">
+      {reviewAvailable&&isOwnCard&&!isEmpty&&<button type="button" aria-pressed={review} className="text-sm text-[#c8ff00] py-2" onClick={()=>setReview(!review)}>{review?'Show standard receipt':'View 2027 year in review'}</button>}
+      {/* Theme Switcher (own card only) + Export */}
+      <div className="w-full max-w-[390px] flex flex-col gap-2.5">
+        {isOwnCard && (
+          <div className="grid grid-cols-2 gap-2">
+            {RECEIPT_THEMES.map((t) => (
+              <button
+                disabled={sharing||downloading} key={t.id}
+                type="button"
+                onClick={() => handleSelectTheme(t.id)}
+                aria-pressed={themeId === t.id}
+                className={`min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors text-center ${
+                  themeId === t.id
+                    ? 'bg-white text-black border-white'
+                    : 'bg-white/5 text-slate-300 border-white/10 hover:bg-white/10'
+                }`}
+              >
+                {t.name}
+              </button>
+            ))}
+          </div>
+        )}
+
+        <div key={String(detached)} className={`flex items-center justify-center gap-2.5 ${detached?"budget-number-pop":""}`}>
+          {canNativeShare && (
+            <button
+              type="button"
+              onClick={handleNativeShare}
+              disabled={sharing || downloading || isEmpty}
+              className="flex-1 inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-full bg-[#c8ff00] !text-black disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold text-xs uppercase tracking-wider transition-colors"
+            >
+              {sharing ? <Loader2 size={15} className="motion-safe:animate-spin" /> : <Share2 size={15} />}
+              {sharing ? 'Preparing...' : retry===signature?'Tap to open share sheet':'Share Receipt'}
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={handleDownload}
+            disabled={sharing || downloading || isEmpty}
+            className="flex-1 inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-full bg-white/10 !text-white disabled:opacity-40 disabled:cursor-not-allowed text-black font-bold text-xs uppercase tracking-wider transition-colors"
+          >
+            {downloading ? <Loader2 size={15} className="motion-safe:animate-spin" /> : <Download size={15} />}
+            {downloading ? 'Saving…' : 'Save PNG'}
+          </button>
+        </div>
+
+        {!isEmpty&&<div className="flex gap-3 justify-center flex-wrap text-sm">
+          <button type="button" onClick={copyText}>Copy text</button>
+          {isOwnCard&&league?.code&&<label htmlFor={codeId} className="inline-flex min-h-[44px] items-center gap-2"><input id={codeId} type="checkbox" checked={includeCode} disabled={sharing||downloading} onChange={e=>setInclude(e.target.checked)}/> Include private invite code</label>}
+        </div>}
+        <span role="status" className="text-center text-sm">{message}</span>
+        {isEmpty && (
+          <p className="text-center text-xs text-slate-400">
+            {isOwnCard
+              ? 'Add at least one pick in My Picks before sharing or saving your slip.'
+              : `${member.displayName} hasn't added any picks yet.`}
+          </p>
+        )}
+      </div>
+
+      {isOwnCard ? (
+        <Printer empty={isEmpty} onTear={()=>setDetached(true)}>
+          {receiptNode}
+        </Printer>
+      ) : (
+        <div className="w-full max-w-[390px]">
+          <div className="receipt-sheet">
+            {receiptNode}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -165,6 +165,28 @@ export default function LeagueBoard({
     });
   }, [predictions, categoryFilter, memberFilter,status,memberCount]);
 
+  const handleToggleMemberFilter = (uid, { scroll = false } = {}) => {
+    const next = memberFilter === uid ? 'all' : uid;
+    setMemberFilter(next);
+    if (next !== 'all') {
+      setCategoryFilter('all');
+      setStatus('all');
+      if (scroll) {
+        requestAnimationFrame(() => {
+          const el = document.getElementById('league-calls');
+          if (!el) return;
+          const rect = el.getBoundingClientRect();
+          if (rect.top < 0 || rect.top > window.innerHeight * 0.65) {
+            el.scrollIntoView({
+              block: 'start',
+              behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+            });
+          }
+        });
+      }
+    }
+  };
+
   const openHostSettings = () => {
     setEditLeagueName(league?.name || '');
     setEditUnlocked(Boolean(league?.unlocked));
@@ -408,44 +430,58 @@ export default function LeagueBoard({
 
           {scoringOpen && above && <p className="mb-3 text-sm text-slate-300"><b className="text-[#c8ff00]">{gap} {gap===1?'point':'points'}</b> to beat {above.displayName} on points.</p>}
           {scoringOpen && rankedMembers.some(m=>previousRanks[m.uid] && previousRanks[m.uid]!==m.rank) && <p className="text-xs text-slate-400 mb-2">Arrows show places moved since your last visit.</p>}
+          {members.length > 1 && (
+            <p className="text-xs text-slate-400 mb-2.5">Tap a player to view their picks.</p>
+          )}
           <ol className="space-y-2.5">
             {rankedMembers.map((member) => {
               const delta=(previousRanks[member.uid]||member.rank)-member.rank
               const isMe = member.uid === currentUser.uid;
+              const isFiltered = memberFilter === member.uid;
               return (
                 <li
                   key={member.uid}
-                  className={`flex items-center justify-between gap-3 p-3.5 rounded-2xl border transition-colors ${
-                    isMe
+                  className={`flex items-center justify-between gap-2.5 p-3.5 rounded-2xl border transition-colors ${
+                    isFiltered
+                      ? 'bg-[#c8ff00]/15 border-[#c8ff00]/70'
+                      : isMe
                       ? 'bg-[#c8ff00]/10 border-[#c8ff00]/40'
                       : 'bg-white/[0.03] border-white/10'
                   }`}
                 >
-                  <div className="flex items-center gap-3 min-w-0">
-                    {scoringOpen && <span className="w-9 shrink-0 text-center font-mono-receipt font-extrabold text-xs sm:text-sm text-slate-400 tabular-nums whitespace-nowrap">
-                      {member.isTied ? `=#${member.rank}` : `#${member.rank}`}
-                      {!!delta&&<span className={delta>0?'block text-[#c8ff00]':'block text-rose-400'} aria-label={(delta>0?'Up ':'Down ')+Math.abs(delta)}>{delta>0?'↑':'↓'}{Math.abs(delta)}</span>}
-                    </span>}
-                    <span className="w-9 h-9 rounded-full bg-white/10 flex items-center justify-center text-lg shrink-0">
-                      {member.avatarEmoji || '⚡'}
-                    </span>
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <span className="font-bold text-white truncate">{member.displayName}</span>
-                        {isMe && (
-                          <span className="text-[10px] font-mono-receipt uppercase px-1.5 py-0.5 rounded bg-[#c8ff00] text-black font-bold">
-                            You
+                  <button
+                    type="button"
+                    onClick={() => handleToggleMemberFilter(member.uid, { scroll: true })}
+                    aria-pressed={isFiltered}
+                    title={isFiltered ? 'Show all players' : `Show ${member.displayName}'s picks`}
+                    className="group flex-1 min-w-0 flex items-center justify-between gap-3 text-left rounded-xl p-1 -m-1 hover:bg-white/[0.04] motion-safe:active:scale-[0.99] transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c8ff00]"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      {scoringOpen && <span className="w-9 shrink-0 text-center font-mono-receipt font-extrabold text-xs sm:text-sm text-slate-400 tabular-nums whitespace-nowrap">
+                        {member.isTied ? `=#${member.rank}` : `#${member.rank}`}
+                        {!!delta&&<span className={delta>0?'block text-[#c8ff00]':'block text-rose-400'} aria-label={(delta>0?'Up ':'Down ')+Math.abs(delta)}>{delta>0?'↑':'↓'}{Math.abs(delta)}</span>}
+                      </span>}
+                      <span className="w-9 h-9 rounded-full bg-white/10 flex items-center justify-center text-lg shrink-0">
+                        {member.avatarEmoji || '⚡'}
+                      </span>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span className={`font-bold truncate transition-colors group-hover:text-[#c8ff00] group-hover:underline ${isFiltered ? 'text-[#c8ff00]' : 'text-white'}`}>
+                            {member.displayName}
                           </span>
-                        )}
+                          {isMe && (
+                            <span className="text-[10px] font-mono-receipt uppercase px-1.5 py-0.5 rounded bg-[#c8ff00] text-black font-bold">
+                              You
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs text-slate-400">
+                          {scoringOpen && <>{member.score.hits} {member.score.hits === 1 ? 'hit' : 'hits'} · {member.score.pending} pending · </>}<span className="whitespace-nowrap">{member.score.count} {member.score.count === 1 ? 'pick' : 'picks'}</span>
+                        </p>
                       </div>
-                      <p className="text-xs text-slate-400">
-                        {scoringOpen && <>{member.score.hits} {member.score.hits === 1 ? 'hit' : 'hits'} · {member.score.pending} pending · </>}<span className="whitespace-nowrap">{member.score.count} {member.score.count === 1 ? 'pick' : 'picks'}</span>
-                      </p>
                     </div>
-                  </div>
 
-                  <div className="flex items-center gap-2 shrink-0">
-                    <div className="text-right">
+                    <div className="text-right shrink-0">
                       <div className="font-mono-receipt text-lg font-extrabold text-[#c8ff00] leading-none">
                         {scoringOpen ? member.score.total : getUsedCredits(predictions, member.uid, memberCount) + '/' + MAX_SLIP_CREDITS}
                       </div>
@@ -453,16 +489,20 @@ export default function LeagueBoard({
                         {!scoringOpen ? 'credits spent' : Math.abs(member.score.total) === 1 ? 'pt' : 'pts'}
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => onOpenMemberReceipt(member)}
-                      aria-label={`View ${member.displayName}'s receipt card`}
-                      title="View Receipt Card"
-                      className="p-2 rounded-xl bg-white/5 hover:bg-white/15 text-slate-300 hover:text-white transition-colors"
-                    >
-                      <Receipt size={16} />
-                    </button>
-                  </div>
+                    <span className="sr-only">
+                      {isFiltered ? ' (showing picks, press to show all players)' : ' (view picks)'}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => onOpenMemberReceipt(member)}
+                    aria-label={`View ${member.displayName}'s receipt card`}
+                    title="View Receipt Card"
+                    className="shrink-0 p-2 rounded-xl bg-white/5 hover:bg-white/15 text-slate-300 hover:text-white transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c8ff00]"
+                  >
+                    <Receipt size={16} />
+                  </button>
                 </li>
               );
             })}
@@ -471,24 +511,36 @@ export default function LeagueBoard({
         </section>
 
         {/* League Predictions Feed */}
-        <section className="lg:col-span-7 squircle bg-[#12121d] border border-white/10 p-6">
+        <section id="league-calls" className="lg:col-span-7 squircle bg-[#12121d] border border-white/10 p-6">
           <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
             <h3 className="font-display text-xl font-extrabold text-white">
               Everyone&apos;s 2027 Calls
             </h3>
-            <select
-              aria-label="Filter by member"
-              value={memberFilter}
-              onChange={(e) => setMemberFilter(e.target.value)}
-              className="text-base sm:text-xs font-semibold px-3 py-1.5 rounded-xl bg-black/40 border border-white/15 text-slate-200 focus:outline-none focus:border-[#c8ff00]"
-            >
-              <option value="all">All Players</option>
-              {members.map((m) => (
-                <option key={m.uid} value={m.uid}>
-                  {m.avatarEmoji} {m.displayName}
-                </option>
-              ))}
-            </select>
+            <div className="flex flex-wrap items-center gap-2">
+              {memberFilter !== 'all' && (
+                <button
+                  type="button"
+                  onClick={() => setMemberFilter('all')}
+                  className="inline-flex items-center gap-1 min-h-[34px] px-2.5 py-1 rounded-full bg-[#c8ff00]/15 border border-[#c8ff00]/40 text-xs font-bold text-[#c8ff00] hover:bg-[#c8ff00]/25 transition-colors"
+                >
+                  Show all
+                  <span aria-hidden="true">×</span>
+                </button>
+              )}
+              <select
+                aria-label="Filter by member"
+                value={memberFilter}
+                onChange={(e) => setMemberFilter(e.target.value)}
+                className="text-base sm:text-xs font-semibold px-3 py-1.5 rounded-xl bg-black/40 border border-white/15 text-slate-200 focus:outline-none focus:border-[#c8ff00]"
+              >
+                <option value="all">All Players</option>
+                {members.map((m) => (
+                  <option key={m.uid} value={m.uid}>
+                    {m.avatarEmoji} {m.displayName}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
 
           {/* Emoji Category Filter Bar with right-edge scroll fade */}
@@ -537,9 +589,24 @@ export default function LeagueBoard({
 
           {scoringOpen && <StatusFilter value={status} onChange={setStatus}/>}
           {filteredPredictions.length === 0 ? (
-            <p className="text-sm text-slate-400 text-center py-8">
-              No predictions match this filter yet.
-            </p>
+            <div className="text-center py-8 space-y-2.5">
+              <p className="text-sm text-slate-400">
+                No predictions match this filter yet.
+              </p>
+              {(memberFilter !== 'all' || categoryFilter !== 'all' || status !== 'all') && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMemberFilter('all');
+                    setCategoryFilter('all');
+                    setStatus('all');
+                  }}
+                  className="inline-flex items-center px-3 py-1.5 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-bold text-[#c8ff00] transition-colors"
+                >
+                  Clear filters
+                </button>
+              )}
+            </div>
           ) : (
             <ul className="space-y-3">
               {filteredPredictions.map((pred) => {
@@ -569,7 +636,17 @@ export default function LeagueBoard({
                       </span>
                       <div className="flex-1 min-w-0">
                         <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400 mb-1">
-                          <span className="font-bold text-white">{displayAuthor}</span>
+                          <button
+                            type="button"
+                            onClick={() => handleToggleMemberFilter(pred.uid, { scroll: true })}
+                            aria-pressed={memberFilter === pred.uid}
+                            title={memberFilter === pred.uid ? 'Show all players' : `Show only ${displayAuthor}'s picks`}
+                            className={`font-bold text-left rounded-sm transition-colors hover:text-[#c8ff00] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c8ff00] ${
+                              memberFilter === pred.uid ? 'text-[#c8ff00] underline' : 'text-white'
+                            }`}
+                          >
+                            {displayAuthor}
+                          </button>
                           <span>·</span>
                           <span className="font-mono-receipt text-[#c8ff00]">
                             {tierInfo.label} ({tierInfo.badge})
@@ -626,7 +703,7 @@ export default function LeagueBoard({
 
                     {/* Scoring & Veto Action Bar */}
                     {((canScore && !vetoed) || canVoteVeto) && (
-                      <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-white/5">
+                      <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-white/5">
                         {canScore&&!vetoed&&<Outcomes isHost={isHost} pred={pred} update={onUpdatePrediction}/>}
                         {canVoteVeto && (
                           <button
@@ -634,7 +711,7 @@ export default function LeagueBoard({
                             onClick={() => onToggleVeto?.(pred)}
                             aria-pressed={hasVotedVeto}
                             title={`Majority (${vetoThreshold}) vetoes this pick as too obvious (closes after 5 Jan)`}
-                            className={`ml-auto inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold transition-colors ${
+                            className={`ml-auto inline-flex items-center justify-center gap-1 sm:gap-1.5 min-h-[34px] px-2 sm:px-2.5 py-1.5 rounded-lg text-xs font-bold leading-none transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c8ff00] ${
                               vetoed
                                 ? 'bg-rose-500/30 text-rose-200 border border-rose-500/60'
                                 : hasVotedVeto
@@ -642,13 +719,15 @@ export default function LeagueBoard({
                                 : 'bg-white/5 text-slate-300 border border-white/10 hover:bg-rose-500/15 hover:text-rose-200'
                             }`}
                           >
-                            <Ban size={13} />
-                            {vetoed
-                              ? 'Vetoed'
-                              : hasVotedVeto
-                              ? 'You voted'
-                              : 'Too Obvious'}
-                            <span className="font-mono-receipt text-[11px] opacity-80">
+                            <Ban size={13} className="shrink-0" aria-hidden="true" />
+                            <span className="btn-label-trim">
+                              {vetoed
+                                ? 'Vetoed'
+                                : hasVotedVeto
+                                ? 'You voted'
+                                : 'Too Obvious'}
+                            </span>
+                            <span className="btn-label-trim font-mono-receipt text-[11px] opacity-80">
                               ({vetoUids.length}/{vetoThreshold})
                             </span>
                           </button>
